@@ -1,0 +1,1900 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>✧ 宇宙与太阳系模拟器 ✧ | 精美交互式天体模拟</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&amp;family=Noto+Sans+SC:wght@300;400;500&amp;display=swap');
+    
+    :root {
+      --space: #05070f;
+    }
+    
+    body {
+      font-family: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+    }
+    
+    .cosmic-bg {
+      background: radial-gradient(circle at center, #0a0f1e 0%, #05070f 70%);
+    }
+    
+    .glass {
+      background: rgba(10, 15, 30, 0.75);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+    
+    .space-panel {
+      background: rgba(8, 12, 24, 0.85);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(120, 140, 255, 0.1);
+    }
+    
+    .planet-btn {
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    
+    .planet-btn:hover {
+      transform: translateX(4px);
+      background: rgba(255,255,255,0.06);
+      border-color: rgba(120, 140, 255, 0.3);
+    }
+    
+    .planet-btn.active {
+      background: rgba(120, 140, 255, 0.15);
+      border-color: #6478ff;
+      box-shadow: 0 0 0 1px #6478ff;
+    }
+    
+    .celestial-label {
+      font-size: 12px;
+      font-weight: 500;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+      pointer-events: none;
+      transition: opacity 0.2s;
+      white-space: nowrap;
+    }
+    
+    #three-canvas {
+      display: block;
+      outline: none;
+    }
+    
+    .star {
+      position: absolute;
+      background: white;
+      border-radius: 50%;
+      animation: twinkle 3s infinite alternate ease-in-out;
+    }
+    
+    @keyframes twinkle {
+      0% { opacity: 0.3; }
+      100% { opacity: 1; }
+    }
+    
+    .control-slider {
+      accent-color: #6478ff;
+    }
+    
+    .cosmic-text {
+      background: linear-gradient(90deg, #e0e7ff, #a5b4fc, #e0e7ff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-size: 200% 100%;
+      animation: cosmic-shimmer 6s ease infinite;
+    }
+    
+    .section-title {
+      font-size: 13px;
+      letter-spacing: 1.5px;
+      font-weight: 600;
+      color: #6478ff;
+    }
+    
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      padding: 5px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+    
+    .orbit-line {
+      opacity: 0.35;
+    }
+    
+    .sim-stat {
+      font-variant-numeric: tabular-nums;
+    }
+    
+    .nebula {
+      mix-blend-mode: screen;
+    }
+    
+    .metric {
+      font-size: 10px;
+      opacity: 0.7;
+    }
+  </style>
+</head>
+<body class="bg-[#05070f] text-white overflow-hidden select-none">
+  <!-- Main Container -->
+  <div class="relative w-screen h-screen cosmic-bg">
+    
+    <!-- 3D Canvas -->
+    <canvas id="three-canvas" class="w-full h-full"></canvas>
+    
+    <!-- Subtle background stars (CSS layer) -->
+    <div id="bg-stars" class="absolute inset-0 pointer-events-none"></div>
+    
+    <!-- Top Header -->
+    <div class="absolute top-0 left-0 right-0 z-50 px-6 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-x-4">
+        <div class="flex items-center gap-x-3">
+          <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-indigo-400 via-violet-400 to-fuchsia-400 flex items-center justify-center shadow-lg shadow-violet-500/30">
+            <i class="fa-solid fa-infinity text-white text-3xl"></i>
+          </div>
+          <div>
+            <h1 class="text-2xl font-semibold tracking-tighter cosmic-text">宇宙与太阳系</h1>
+            <p class="text-[10px] text-indigo-300/70 -mt-1 tracking-[2px]">SOLAR SYSTEM SIMULATOR</p>
+          </div>
+        </div>
+        <div class="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-xs flex items-center gap-x-1.5">
+          <div class="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse"></div>
+          <span class="text-emerald-300 text-xs font-medium">实时物理模拟</span>
+        </div>
+      </div>
+      
+      <div class="flex items-center gap-x-2 text-sm">
+        <button onclick="resetView()" 
+                class="px-4 py-2 rounded-2xl glass hover:bg-white/10 transition flex items-center gap-x-2 text-sm border border-white/10">
+          <i class="fa-solid fa-undo mr-1.5"></i>
+          <span>重置视角</span>
+        </button>
+        <button onclick="randomView()" 
+                class="px-4 py-2 rounded-2xl glass hover:bg-white/10 transition flex items-center gap-x-2 text-sm border border-white/10">
+          <i class="fa-solid fa-dice mr-1.5"></i>
+          <span>随机视角</span>
+        </button>
+        <button onclick="toggleDeepSpace()" 
+                class="px-4 py-2 rounded-2xl bg-gradient-to-r from-violet-500/80 to-indigo-500/80 hover:from-violet-500 hover:to-indigo-500 transition flex items-center gap-x-2 text-sm font-medium shadow-lg shadow-indigo-500/20">
+          <i class="fa-solid fa-rocket mr-1.5"></i>
+          <span id="deepspace-btn">探索深空</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Left Panel: Celestial Bodies -->
+    <div class="absolute left-5 top-20 bottom-28 z-50 w-72 space-panel rounded-3xl p-5 flex flex-col border border-white/10 shadow-2xl">
+      <div class="flex items-center justify-between mb-4 px-1">
+        <div>
+          <div class="section-title">天体列表</div>
+          <div class="text-xs text-white/50 mt-0.5">点击聚焦 • 基础 13 个天体 + 可发射探测器</div>
+        </div>
+      </div>
+      
+      <div id="celestial-list" class="flex-1 overflow-y-auto space-y-1 pr-1 custom-scroll">
+        <!-- Populated by JS -->
+      </div>
+      
+      <div class="pt-4 border-t border-white/10 mt-auto">
+        <div class="text-[10px] px-1 text-white/40 flex items-center gap-1.5">
+          <i class="fa-solid fa-info-circle"></i> 
+          <span>拖拽旋转 • 滚轮缩放 • 点击选择</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Panel: Info -->
+    <div id="info-panel" class="absolute right-5 top-20 z-50 w-80 space-panel rounded-3xl p-5 border border-white/10 shadow-2xl hidden">
+      <div class="flex justify-between items-start mb-4">
+        <div id="info-header" class="flex items-center gap-3">
+          <!-- JS populated -->
+        </div>
+        <button onclick="deselectBody()" class="text-white/60 hover:text-white transition p-1">
+          <i class="fa-solid fa-times text-lg"></i>
+        </button>
+      </div>
+      
+      <div id="info-content" class="text-sm space-y-3 text-white/90">
+        <!-- JS populated -->
+      </div>
+      
+      <div class="mt-5 pt-4 border-t border-white/10 grid grid-cols-2 gap-2 text-xs">
+        <div class="bg-white/5 rounded-2xl p-3">
+          <div class="text-white/50 metric">距离太阳</div>
+          <div id="info-distance" class="font-semibold text-lg tabular-nums tracking-tighter">—</div>
+        </div>
+        <div class="bg-white/5 rounded-2xl p-3">
+          <div class="text-white/50 metric">公转速度</div>
+          <div id="info-speed" class="font-semibold text-lg tabular-nums tracking-tighter">—</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Controls -->
+    <div class="absolute bottom-6 left-1/2 -translate-x-1/2 z-50">
+      <div class="glass rounded-3xl px-6 py-4 border border-white/10 shadow-2xl flex items-center gap-x-6">
+        
+        <!-- Playback -->
+        <div class="flex items-center gap-x-1.5">
+          <button onclick="togglePause()" id="play-btn"
+                  class="w-11 h-11 flex items-center justify-center rounded-2xl bg-white text-[#05070f] hover:bg-white/90 transition shadow">
+            <i class="fa-solid fa-play text-xl ml-0.5" id="play-icon"></i>
+          </button>
+          <button onclick="resetTime()" 
+                  class="px-3 py-2 rounded-2xl hover:bg-white/10 text-xs border border-white/10 transition">
+            <i class="fa-solid fa-history mr-1"></i> 重置时间
+          </button>
+        </div>
+
+        <!-- Time Speed -->
+        <div class="flex-1 min-w-[240px]">
+          <div class="flex justify-between items-baseline mb-1.5 px-1">
+            <div class="flex items-center gap-x-2">
+              <span class="text-xs font-medium tracking-wider text-indigo-300">时间流速</span>
+              <span id="speed-value" class="font-mono text-sm font-semibold tabular-nums bg-white/10 px-2 py-px rounded">1.0×</span>
+            </div>
+            <div class="text-[10px] text-white/40">模拟时间：<span id="sim-time" class="font-mono tabular-nums">0.00</span> 地球年</div>
+          </div>
+          
+          <div class="flex items-center gap-3">
+            <input type="range" id="speed-slider" 
+                   class="control-slider w-full accent-indigo-400" 
+                   min="0" max="200" step="0.5" value="10">
+            
+            <div class="flex gap-1">
+              <button onclick="setSpeedPreset(0.2)" class="px-2 py-0.5 text-[10px] rounded-lg bg-white/5 hover:bg-white/10 border border-white/10">慢</button>
+              <button onclick="setSpeedPreset(1)" class="px-2 py-0.5 text-[10px] rounded-lg bg-white/5 hover:bg-white/10 border border-white/10">正常</button>
+              <button onclick="setSpeedPreset(30)" class="px-2 py-0.5 text-[10px] rounded-lg bg-white/5 hover:bg-white/10 border border-white/10">快</button>
+              <button onclick="setSpeedPreset(365)" class="px-2 py-0.5 text-[10px] rounded-lg bg-white/5 hover:bg-white/10 border border-white/10">极速</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Toggles -->
+        <div class="flex items-center gap-x-2 border-l border-white/10 pl-5">
+          <button onclick="toggleOrbits()" id="toggle-orbits"
+                  class="px-3 py-1.5 rounded-2xl text-xs flex items-center gap-x-1.5 bg-white/5 hover:bg-white/10 border border-white/10 active:bg-indigo-500/20">
+            <i class="fa-solid fa-circle-notch"></i>
+            <span class="hidden md:inline">轨道</span>
+          </button>
+          <button onclick="toggleTrails()" id="toggle-trails"
+                  class="px-3 py-1.5 rounded-2xl text-xs flex items-center gap-x-1.5 bg-white/5 hover:bg-white/10 border border-white/10 active:bg-indigo-500/20">
+            <i class="fa-solid fa-waveform-lines"></i>
+            <span class="hidden md:inline">轨迹</span>
+          </button>
+          <button onclick="toggleLabels()" id="toggle-labels"
+                  class="px-3 py-1.5 rounded-2xl text-xs flex items-center gap-x-1.5 bg-indigo-500/30 hover:bg-indigo-500/40 border border-indigo-400/50">
+            <i class="fa-solid fa-tag"></i>
+            <span class="hidden md:inline">标签</span>
+          </button>
+          <button onclick="spawnProbe()" 
+                  class="px-3 py-1.5 rounded-2xl text-xs flex items-center gap-x-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 active:bg-emerald-400/30 text-emerald-200">
+            <i class="fa-solid fa-satellite"></i>
+            <span class="hidden md:inline">发射探测器</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Status / Legend -->
+    <div class="absolute bottom-6 right-6 z-40 glass rounded-2xl px-4 py-2 text-[10px] border border-white/10 flex items-center gap-x-3 text-white/60">
+      <div class="flex items-center gap-1.5">
+        <i class="fa-solid fa-globe"></i>
+        <span>真实比例缩放 • 牛顿轨道</span>
+      </div>
+      <div class="w-px h-3 bg-white/20"></div>
+      <div onclick="showHelp()" class="flex items-center gap-x-1 cursor-pointer hover:text-white/90 transition">
+        <i class="fa-solid fa-question-circle"></i>
+        <span>操作说明</span>
+      </div>
+    </div>
+
+    <!-- Mini Legend -->
+    <div id="legend" class="absolute left-5 bottom-6 z-40 px-4 py-2.5 space-panel rounded-2xl text-[10px] border border-white/10 hidden md:flex items-center gap-4">
+      <div class="flex items-center gap-1.5"><span class="inline-block w-2 h-2 rounded-full bg-yellow-400"></span><span class="opacity-60">恒星</span></div>
+      <div class="flex items-center gap-1.5"><span class="inline-block w-2 h-2 rounded-full bg-sky-400"></span><span class="opacity-60">类地行星</span></div>
+      <div class="flex items-center gap-1.5"><span class="inline-block w-2 h-2 rounded-full bg-amber-300"></span><span class="opacity-60">气态巨行星</span></div>
+    </div>
+
+  </div>
+
+  <script>
+    // ==================== TAILWIND ====================
+    function initTailwind() {
+      document.documentElement.style.setProperty('--accent', '#6478ff');
+    }
+
+    // ==================== THREE.JS VARIABLES ====================
+    let scene, camera, renderer;
+    let clock;
+    
+    let celestialBodies = [];
+    let orbitLines = [];
+    let trailData = new Map();
+    let asteroidBelts = [];
+    let comets = [];
+    let stars, deepStars, nebulaGroup;
+    let galaxyPoints;
+    
+    let simTime = 0;
+    let timeMultiplier = 1.0;
+    let isPaused = false;
+    let showOrbits = true;
+    let showTrails = true;
+    let showLabels = true;
+    let isDeepSpace = false;
+    
+    let selectedBody = null;
+    let cameraTarget = new THREE.Vector3(0, 0, 0);
+    let cameraDistance = 95;
+    let cameraPolar = 0.82;
+    let cameraAzimuth = 1.9;
+    
+    let mouseDown = false;
+    let lastMouseX = 0;
+    let lastMouseY = 0;
+    
+    let raycaster, mouse;
+    let labelContainer;
+    
+    const MAX_TRAIL_LENGTH = 140;
+    
+    // ==================== PLANET DATA (精美配置) ====================
+    const CELESTIAL_DATA = [
+      {
+        id: 'sun',
+        name: '太阳',
+        type: 'star',
+        radius: 5.8,
+        distance: 0,
+        orbitalPeriod: 0,
+        rotationSpeed: 0.004,
+        color: 0xfff2a1,
+        emissive: 0xffb300,
+        info: '太阳系的中心恒星，占太阳系总质量的99.86%。表面温度约5500°C，核心温度高达1500万°C。',
+        facts: ['直径：139.2万公里', '质量：地球的333000倍', '年龄：约46亿年']
+      },
+      {
+        id: 'mercury',
+        name: '水星',
+        type: 'planet',
+        radius: 0.9,
+        distance: 9.5,
+        orbitalPeriod: 88,
+        rotationSpeed: 0.012,
+        color: 0x8c8c8c,
+        info: '距离太阳最近的行星，表面温度变化极大（-180°C ~ 430°C）。拥有太阳系最薄的大气层。',
+        facts: ['公转周期：88地球日', '自转周期：59地球日', '没有卫星']
+      },
+      {
+        id: 'venus',
+        name: '金星',
+        type: 'planet',
+        radius: 1.35,
+        distance: 13.8,
+        orbitalPeriod: 225,
+        rotationSpeed: 0.003,
+        color: 0xe8c48f,
+        info: '最炽热的行星，表面温度高达465°C，拥有极厚的大气层，气压是地球的92倍。',
+        facts: ['金星日长于金星年', '自转方向与众不同', '被厚云层完全遮蔽']
+      },
+      {
+        id: 'earth',
+        name: '地球',
+        type: 'planet',
+        radius: 1.45,
+        distance: 18.5,
+        orbitalPeriod: 365.25,
+        rotationSpeed: 0.08,
+        color: 0x3a7bd5,
+        info: '人类家园，唯一已知存在生命的星球。71%表面被海洋覆盖，具有活跃的地质活动和保护性磁场。',
+        facts: ['唯一有液态水的行星', '拥有一个天然卫星', '大气含氧量21%']
+      },
+      {
+        id: 'mars',
+        name: '火星',
+        type: 'planet',
+        radius: 1.1,
+        distance: 25,
+        orbitalPeriod: 687,
+        rotationSpeed: 0.075,
+        color: 0xc75b39,
+        info: '被称为“红色星球”，拥有太阳系中最高的山峰——奥林帕斯山（高约22公里）。',
+        facts: ['有极地冰盖', '曾经可能有液态水', '两颗小卫星：火卫一、火卫二']
+      },
+      {
+        id: 'jupiter',
+        name: '木星',
+        type: 'planet',
+        radius: 3.6,
+        distance: 38,
+        orbitalPeriod: 4333,
+        rotationSpeed: 0.18,
+        color: 0xd9b38c,
+        info: '太阳系最大的行星，质量是其他所有行星总和的2.5倍。拥有强烈的磁场和至少95颗卫星。',
+        facts: ['大红斑：持续400年的风暴', '最短自转周期：约10小时', '拥有最强的磁场']
+      },
+      {
+        id: 'saturn',
+        name: '土星',
+        type: 'planet',
+        radius: 3.1,
+        distance: 54,
+        orbitalPeriod: 10759,
+        rotationSpeed: 0.16,
+        color: 0xe8d5a3,
+        info: '以壮丽的光环闻名。密度比水还低，如果放入浴缸会漂浮。拥有至少146颗卫星。',
+        facts: ['光环主要由冰和岩石组成', '最扁的行星', '土卫六拥有浓厚大气层']
+      },
+      {
+        id: 'uranus',
+        name: '天王星',
+        type: 'planet',
+        radius: 2.3,
+        distance: 69,
+        orbitalPeriod: 30687,
+        rotationSpeed: 0.06,
+        color: 0x9fc5e8,
+        info: '冰巨星，独特的侧向自转（几乎躺在轨道平面上）。大气主要由氢、氦和甲烷组成。',
+        facts: ['自转轴倾角98°', '最冷的行星大气', '发现于1781年']
+      },
+      {
+        id: 'neptune',
+        name: '海王星',
+        type: 'planet',
+        radius: 2.25,
+        distance: 82,
+        orbitalPeriod: 60190,
+        rotationSpeed: 0.065,
+        color: 0x5b7ce8,
+        info: '太阳系最外层的行星，拥有太阳系中最强的风暴，风速可达2400公里/小时。',
+        facts: ['由数学预测发现', '拥有最强风速', '拥有14颗已知卫星']
+      },
+      {
+        id: 'pluto',
+        name: '冥王星',
+        type: 'dwarf',
+        radius: 0.65,
+        distance: 96,
+        orbitalPeriod: 90560,
+        rotationSpeed: 0.02,
+        color: 0xaaa9a0,
+        info: '2006年被重新归类为矮行星。拥有独特的“心形”区域（史普尼克平原）。',
+        facts: ['高度椭圆轨道', '与海王星轨道共振', '拥有5颗卫星']
+      }
+    ];
+
+    // ==================== INITIALIZATION ====================
+    function init() {
+      initTailwind();
+      initThree();
+      createBackgroundStars();
+      createNebulae();
+      createStarfield();
+      createGalaxy();
+      createCelestialBodies();
+      createAsteroidBelt();
+      createComets();
+      setupControls();
+      setupUI();
+      setupLabels();
+      
+      // Initial camera position
+      updateCamera();
+      
+      // Start animation
+      clock = new THREE.Clock();
+      animate();
+      
+      // Select sun initially for beauty
+      setTimeout(() => {
+        selectBody(celestialBodies.find(b => b.userData.id === 'sun'));
+      }, 1200);
+      
+      // Add some initial trails for visual appeal
+      setTimeout(() => {
+        showTrails = true;
+        document.getElementById('toggle-trails').classList.add('!bg-white/10');
+      }, 800);
+      
+      // Easter egg hint
+      console.log('%c[宇宙模拟器] 提示：尝试按住鼠标拖拽、双击重置、或者探索深空模式。', 'color:#6478ff55');
+    }
+
+    function initThree() {
+      const canvas = document.getElementById('three-canvas');
+      
+      renderer = new THREE.WebGLRenderer({ 
+        canvas: canvas, 
+        antialias: true, 
+        alpha: true,
+        powerPreference: "high-performance"
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = false;
+      
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x05070f, 0.0008);
+      
+      camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 1, 6000);
+      
+      // Lights
+      const ambient = new THREE.AmbientLight(0x222233, 0.55);
+      scene.add(ambient);
+      
+      const hemi = new THREE.HemisphereLight(0x334466, 0x111122, 0.35);
+      scene.add(hemi);
+      
+      raycaster = new THREE.Raycaster();
+      mouse = new THREE.Vector2();
+      
+      window.addEventListener('resize', onWindowResize);
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    // ==================== BEAUTIFUL BACKGROUNDS ====================
+    function createBackgroundStars() {
+      const container = document.getElementById('bg-stars');
+      container.innerHTML = '';
+      
+      for (let i = 0; i < 120; i++) {
+        const star = document.createElement('div');
+        star.className = 'star';
+        const size = Math.random() * 2.2 + 0.6;
+        star.style.width = `${size}px`;
+        star.style.height = `${size}px`;
+        star.style.left = `${Math.random() * 100}%`;
+        star.style.top = `${Math.random() * 100}%`;
+        star.style.animationDelay = `-${Math.random() * 4}s`;
+        star.style.opacity = Math.random() * 0.7 + 0.25;
+        container.appendChild(star);
+      }
+    }
+
+    function createStarfield() {
+      // Near stars (twinkling)
+      const starCount = 6800;
+      const positions = [];
+      const colors = [];
+      const sizes = [];
+      
+      for (let i = 0; i < starCount; i++) {
+        const radius = 900 + Math.random() * 2100;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        
+        const x = radius * Math.sin(phi) * Math.cos(theta);
+        const y = radius * Math.sin(phi) * Math.sin(theta) * 0.6;
+        const z = radius * Math.cos(phi);
+        
+        positions.push(x, y, z);
+        
+        // Color variety
+        const c = Math.random();
+        if (c > 0.96) {
+          colors.push(1, 0.65, 0.7); // red giants
+        } else if (c > 0.9) {
+          colors.push(0.7, 0.85, 1); // blue
+        } else {
+          colors.push(1, 1, 1);
+        }
+        
+        sizes.push(Math.random() * 1.8 + 0.6);
+      }
+      
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geometry.setAttribute('size', new THREE.Float32BufferAttribute(sizes, 1));
+      
+      const material = new THREE.PointsMaterial({
+        size: 1.1,
+        transparent: true,
+        depthWrite: false,
+        vertexColors: true,
+        blending: THREE.AdditiveBlending,
+        opacity: 0.95
+      });
+      
+      stars = new THREE.Points(geometry, material);
+      scene.add(stars);
+      
+      // Deep space distant stars
+      const deepCount = 2600;
+      const deepPos = [];
+      for (let i = 0; i < deepCount; i++) {
+        const r = 3200 + Math.random() * 2100;
+        const t = Math.random() * Math.PI * 2;
+        const p = Math.acos(2 * Math.random() - 1);
+        deepPos.push(
+          r * Math.sin(p) * Math.cos(t),
+          r * Math.sin(p) * Math.sin(t) * 0.45,
+          r * Math.cos(p)
+        );
+      }
+      
+      const deepGeo = new THREE.BufferGeometry();
+      deepGeo.setAttribute('position', new THREE.Float32BufferAttribute(deepPos, 3));
+      
+      deepStars = new THREE.Points(deepGeo, new THREE.PointsMaterial({
+        size: 1.6,
+        color: 0x8899cc,
+        transparent: true,
+        opacity: 0.35,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      }));
+      scene.add(deepStars);
+    }
+
+    function createNebulae() {
+      nebulaGroup = new THREE.Group();
+      
+      const nebulaColors = [0x3a2a6e, 0x1e3a5f, 0x4a2f5e, 0x2a3f5c, 0x553366];
+      
+      for (let i = 0; i < 6; i++) {
+        const size = 280 + Math.random() * 240;
+        const geometry = new THREE.SphereGeometry(size, 24, 24);
+        
+        const material = new THREE.MeshBasicMaterial({
+          color: nebulaColors[i % nebulaColors.length],
+          transparent: true,
+          opacity: 0.028 + Math.random() * 0.03,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.BackSide
+        });
+        
+        const nebula = new THREE.Mesh(geometry, material);
+        
+        const dist = 280 + Math.random() * 380;
+        nebula.position.set(
+          (Math.random() - 0.5) * dist * 2.6,
+          (Math.random() - 0.5) * dist * 1.1,
+          (Math.random() - 0.5) * dist * 2.6
+        );
+        
+        nebula.rotation.set(Math.random()*3, Math.random()*3, Math.random()*3);
+        nebulaGroup.add(nebula);
+      }
+      
+      scene.add(nebulaGroup);
+    }
+
+    function createGalaxy() {
+      // Beautiful Milky Way style spiral galaxy
+      const points = [];
+      const colors = [];
+      const gCount = 9200;
+      
+      for (let i = 0; i < gCount; i++) {
+        const arm = Math.floor(Math.random() * 4);
+        const angle = (i / gCount * Math.PI * 11) + arm * 1.57 + (Math.random() - 0.5) * 0.6;
+        
+        const radius = Math.pow(Math.random(), 0.65) * 1250 + 60;
+        
+        const x = Math.cos(angle) * radius + (Math.random() - 0.5) * 90;
+        const z = Math.sin(angle) * radius * 0.68 + (Math.random() - 0.5) * 90;
+        const y = (Math.random() - 0.5) * (radius * 0.03 + 12);
+        
+        points.push(x * 1.1, y * 0.9 + 18, z * 1.1);
+        
+        // Galaxy colors
+        const hue = Math.random();
+        if (hue > 0.7) {
+          colors.push(0.85, 0.9, 1); // bluish white
+        } else if (hue > 0.4) {
+          colors.push(0.95, 0.85, 0.75);
+        } else {
+          colors.push(1, 0.95, 0.82);
+        }
+      }
+      
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      
+      galaxyPoints = new THREE.Points(geo, new THREE.PointsMaterial({
+        size: 2.2,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+        vertexColors: true,
+        blending: THREE.AdditiveBlending
+      }));
+      
+      galaxyPoints.position.set(-320, 95, -470);
+      galaxyPoints.rotation.z = 0.3;
+      scene.add(galaxyPoints);
+      
+      // Add core of galaxy
+      const coreGeo = new THREE.BufferGeometry();
+      const corePos = [];
+      for (let i = 0; i < 1100; i++) {
+        const r = Math.random() * 75;
+        const a = Math.random() * Math.PI * 2;
+        corePos.push(
+          Math.cos(a) * r + -320, 
+          (Math.random() - 0.5) * 32 + 95, 
+          Math.sin(a) * r * 0.75 - 470
+        );
+      }
+      coreGeo.setAttribute('position', new THREE.Float32BufferAttribute(corePos, 3));
+      
+      const core = new THREE.Points(coreGeo, new THREE.PointsMaterial({
+        size: 3.5,
+        color: 0xffe9b5,
+        transparent: true,
+        opacity: 0.35,
+        blending: THREE.AdditiveBlending
+      }));
+      scene.add(core);
+    }
+
+    // ==================== CELESTIAL BODIES ====================
+    function createCelestialBodies() {
+      celestialBodies = [];
+      
+      CELESTIAL_DATA.forEach(data => {
+        let mesh;
+        
+        if (data.type === 'star') {
+          // Beautiful Sun with multiple glow layers
+          const sunGroup = new THREE.Group();
+          
+          // Core
+          const coreGeo = new THREE.SphereGeometry(data.radius, 48, 48);
+          const coreMat = new THREE.MeshBasicMaterial({
+            color: data.color,
+          });
+          const core = new THREE.Mesh(coreGeo, coreMat);
+          sunGroup.add(core);
+          
+          // Inner glow
+          const glow1 = new THREE.Mesh(
+            new THREE.SphereGeometry(data.radius * 1.22, 42, 42),
+            new THREE.MeshBasicMaterial({
+              color: 0xffaa22,
+              transparent: true,
+              opacity: 0.35,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false
+            })
+          );
+          sunGroup.add(glow1);
+          
+          // Outer corona
+          const glow2 = new THREE.Mesh(
+            new THREE.SphereGeometry(data.radius * 1.65, 36, 36),
+            new THREE.MeshBasicMaterial({
+              color: 0xff8800,
+              transparent: true,
+              opacity: 0.12,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false
+            })
+          );
+          sunGroup.add(glow2);
+          
+          // Extra atmospheric glow
+          const glow3 = new THREE.Mesh(
+            new THREE.SphereGeometry(data.radius * 2.15, 32, 32),
+            new THREE.MeshBasicMaterial({
+              color: 0xff6600,
+              transparent: true,
+              opacity: 0.045,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false
+            })
+          );
+          sunGroup.add(glow3);
+          
+          mesh = sunGroup;
+          
+          // Powerful light
+          const sunLight = new THREE.PointLight(0xffee99, 2.6, 1400);
+          sunLight.position.set(0, 0, 0);
+          mesh.add(sunLight);
+          
+        } else {
+          // Regular planet
+          const geo = new THREE.SphereGeometry(data.radius, 42, 42);
+          
+          const mat = new THREE.MeshPhongMaterial({
+            color: data.color,
+            emissive: data.type === 'dwarf' ? 0x222222 : 0x111111,
+            shininess: data.id === 'earth' || data.id === 'venus' ? 22 : 9,
+            specular: 0x222222,
+            flatShading: false
+          });
+          
+          mesh = new THREE.Mesh(geo, mat);
+          
+          // Atmosphere for Earth & Venus
+          if (data.id === 'earth') {
+            const atm = new THREE.Mesh(
+              new THREE.SphereGeometry(data.radius * 1.15, 36, 36),
+              new THREE.MeshPhongMaterial({
+                color: 0x5fa4ff,
+                transparent: true,
+                opacity: 0.18,
+                shininess: 60,
+                specular: 0x88ccff,
+                blending: THREE.NormalBlending,
+                depthWrite: false
+              })
+            );
+            mesh.add(atm);
+          }
+          
+          if (data.id === 'venus') {
+            const atm = new THREE.Mesh(
+              new THREE.SphereGeometry(data.radius * 1.12, 36, 36),
+              new THREE.MeshPhongMaterial({
+                color: 0xe8c48f,
+                transparent: true,
+                opacity: 0.32,
+                blending: THREE.NormalBlending,
+                depthWrite: false
+              })
+            );
+            mesh.add(atm);
+          }
+        }
+        
+        // Store data
+        mesh.userData = { ...data };
+        
+        // Initial position
+        if (data.distance > 0) {
+          const angle = Math.random() * Math.PI * 2;
+          mesh.position.x = Math.cos(angle) * data.distance;
+          mesh.position.z = Math.sin(angle) * data.distance * 0.98;
+          mesh.position.y = Math.sin(angle * 1.7) * 0.6;
+        }
+        
+        scene.add(mesh);
+        
+        // Add moons
+        if (data.id === 'earth') {
+          createMoon(mesh, 3.6, 0.42, 0.9, 0xdddddd);
+        }
+        if (data.id === 'jupiter') {
+          createMoon(mesh, 5.1, 0.35, 1.8, 0xc8b49a);
+          createMoon(mesh, 6.4, 0.28, 2.6, 0xb5b5b5);
+          createMoon(mesh, 8.2, 0.45, 3.5, 0x9f9f9f);
+        }
+        if (data.id === 'saturn') {
+          createMoon(mesh, 4.9, 0.3, 2.4, 0xcccccc);
+          createSaturnRings(mesh);
+        }
+        
+        // Add to collection
+        celestialBodies.push(mesh);
+        
+        // Create orbit line
+        if (data.distance > 0) {
+          const orbitLine = createOrbitLine(data);
+          orbitLines.push(orbitLine);
+          scene.add(orbitLine);
+        }
+        
+        // Prepare trail
+        trailData.set(mesh, {
+          points: [],
+          line: createTrailLine(data.color)
+        });
+        scene.add(trailData.get(mesh).line);
+      });
+    }
+    
+    function createMoon(parent, distance, size, speed, color) {
+      const moonGeo = new THREE.SphereGeometry(size, 22, 22);
+      const moonMat = new THREE.MeshPhongMaterial({ color: color, shininess: 6 });
+      const moon = new THREE.Mesh(moonGeo, moonMat);
+      
+      moon.userData = {
+        isMoon: true,
+        parent: parent,
+        distance: distance,
+        speed: speed,
+        angle: Math.random() * Math.PI * 2
+      };
+      
+      parent.add(moon);
+      celestialBodies.push(moon);
+    }
+    
+    function createSaturnRings(saturnMesh) {
+      const ringGroup = new THREE.Group();
+      
+      // Main bright ring
+      const ringGeo = new THREE.RingGeometry(saturnMesh.userData.radius * 1.55, saturnMesh.userData.radius * 2.35, 72);
+      const ringMat = new THREE.MeshPhongMaterial({
+        color: 0xebe3d5,
+        shininess: 18,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.82
+      });
+      const ring1 = new THREE.Mesh(ringGeo, ringMat);
+      ring1.rotation.x = Math.PI * 0.48;
+      ringGroup.add(ring1);
+      
+      // Inner thin ring
+      const ring2Geo = new THREE.RingGeometry(saturnMesh.userData.radius * 1.35, saturnMesh.userData.radius * 1.48, 64);
+      const ring2 = new THREE.Mesh(ring2Geo, new THREE.MeshPhongMaterial({
+        color: 0xc8b79a,
+        shininess: 10,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.55
+      }));
+      ring2.rotation.x = Math.PI * 0.48;
+      ringGroup.add(ring2);
+      
+      // Outer faint ring
+      const ring3 = new THREE.Mesh(
+        new THREE.RingGeometry(saturnMesh.userData.radius * 2.55, saturnMesh.userData.radius * 2.9, 64),
+        new THREE.MeshPhongMaterial({
+          color: 0x99907a,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.35
+        })
+      );
+      ring3.rotation.x = Math.PI * 0.48;
+      ringGroup.add(ring3);
+      
+      saturnMesh.add(ringGroup);
+    }
+
+    function createOrbitLine(data) {
+      const points = [];
+      const segments = 128;
+      const a = data.distance;
+      const ecc = (data.id === 'pluto' || data.id === 'mercury') ? 0.12 : 0.025;
+      const tilt = data.id === 'uranus' ? 0.45 : (data.id === 'pluto' ? 0.32 : 0.06);
+      
+      for (let i = 0; i <= segments; i++) {
+        const theta = (i / segments) * Math.PI * 2;
+        const r = a * (1 - ecc * ecc) / (1 + ecc * Math.cos(theta));
+        const x = r * Math.cos(theta);
+        const z = r * Math.sin(theta) * 0.985;
+        const y = Math.sin(theta * 1.3) * tilt * 0.6;
+        points.push(new THREE.Vector3(x, y, z));
+      }
+      
+      const geometry = new THREE.BufferGeometry().setFromPoints(points);
+      const material = new THREE.LineBasicMaterial({
+        color: data.type === 'star' ? 0xffaa33 : 0x6677aa,
+        transparent: true,
+        opacity: 0.32,
+        linewidth: 1
+      });
+      
+      const line = new THREE.Line(geometry, material);
+      line.visible = showOrbits;
+      line.userData.isOrbit = true;
+      return line;
+    }
+    
+    function createTrailLine(color) {
+      const geo = new THREE.BufferGeometry();
+      const mat = new THREE.LineBasicMaterial({
+        color: color,
+        transparent: true,
+        opacity: 0.65,
+        linewidth: 1.5
+      });
+      const line = new THREE.Line(geo, mat);
+      line.visible = false;
+      return line;
+    }
+
+    function createAsteroidBelt() {
+      asteroidBelts = [];
+      const count = 420;
+      const group = new THREE.Group();
+      
+      for (let i = 0; i < count; i++) {
+        const size = Math.random() * 0.38 + 0.12;
+        const geo = new THREE.IcosahedronGeometry(size, 0);
+        
+        const color = (Math.random() > 0.7) ? 0x665c52 : 0x8a7f6f;
+        const mat = new THREE.MeshPhongMaterial({ 
+          color: color, 
+          shininess: 3,
+          flatShading: true 
+        });
+        
+        const rock = new THREE.Mesh(geo, mat);
+        
+        const dist = 32 + Math.random() * 7.5;
+        const angle = Math.random() * Math.PI * 2;
+        
+        rock.position.x = Math.cos(angle) * dist;
+        rock.position.z = Math.sin(angle) * dist * 0.96;
+        rock.position.y = (Math.random() - 0.5) * 3.2;
+        
+        rock.userData = {
+          dist: dist,
+          angle: angle,
+          speed: 0.0013 + Math.random() * 0.0028,
+          rotSpeed: (Math.random() - 0.5) * 0.9,
+          tilt: (Math.random() - 0.5) * 0.5
+        };
+        
+        group.add(rock);
+        asteroidBelts.push(rock);
+      }
+      
+      scene.add(group);
+    }
+    
+    function createComets() {
+      comets = [];
+      
+      for (let c = 0; c < 2; c++) {
+        const cometGroup = new THREE.Group();
+        
+        // Comet nucleus
+        const nucleus = new THREE.Mesh(
+          new THREE.SphereGeometry(0.55, 16, 16),
+          new THREE.MeshPhongMaterial({ color: 0xe8e8ee, shininess: 5 })
+        );
+        cometGroup.add(nucleus);
+        
+        // Tail particles
+        const tailCount = 58;
+        const tailPositions = [];
+        const tailSizes = [];
+        
+        for (let i = 0; i < tailCount; i++) {
+          tailPositions.push(0, 0, 0);
+          tailSizes.push((tailCount - i) / tailCount * 1.8 + 0.2);
+        }
+        
+        const tailGeo = new THREE.BufferGeometry();
+        tailGeo.setAttribute('position', new THREE.Float32BufferAttribute(tailPositions, 3));
+        tailGeo.setAttribute('size', new THREE.Float32BufferAttribute(tailSizes, 1));
+        
+        const tail = new THREE.Points(tailGeo, new THREE.PointsMaterial({
+          color: 0xaaccff,
+          size: 1.6,
+          transparent: true,
+          opacity: 0.7,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        }));
+        
+        cometGroup.add(tail);
+        
+        cometGroup.userData = {
+          angle: Math.random() * Math.PI * 2 + (c * 2.4),
+          speed: 0.00042 + (c * 0.00007),
+          a: 108 + c * 12,
+          ecc: 0.86,
+          tail: tail,
+          tailPositions: tailPositions,
+          nucleus: nucleus
+        };
+        
+        scene.add(cometGroup);
+        comets.push(cometGroup);
+      }
+    }
+
+    // ==================== UI ====================
+    function setupUI() {
+      const list = document.getElementById('celestial-list');
+      list.innerHTML = '';
+      
+      CELESTIAL_DATA.forEach(data => {
+        const btn = document.createElement('button');
+        btn.className = `planet-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-left border border-white/10 bg-white/5 hover:border-white/20`;
+        
+        const colorDot = data.type === 'star' ? 'bg-yellow-300' : 
+                        data.type === 'dwarf' ? 'bg-stone-300' : 'bg-sky-300';
+        
+        btn.innerHTML = `
+          <div class="w-3.5 h-3.5 rounded-full flex-shrink-0 ${colorDot} ring-1 ring-white/30"></div>
+          <div class="flex-1 min-w-0">
+            <div class="font-medium text-sm">${data.name}</div>
+            <div class="text-[10px] text-white/50">${data.type === 'star' ? '恒星' : data.type === 'dwarf' ? '矮行星' : '行星'}</div>
+          </div>
+          <div class="text-xs opacity-40"><i class="fa-solid fa-chevron-right"></i></div>
+        `;
+        
+        btn.onclick = () => {
+          const body = celestialBodies.find(b => b.userData.id === data.id);
+          if (body) {
+            selectBody(body);
+            
+            // Nice camera distance for the body
+            if (data.distance === 0) {
+              cameraDistance = 42;
+            } else if (data.distance < 20) {
+              cameraDistance = data.distance * 2.6;
+            } else if (data.distance < 50) {
+              cameraDistance = data.distance * 2.1;
+            } else {
+              cameraDistance = data.distance * 1.85;
+            }
+            updateCamera();
+          }
+        };
+        
+        list.appendChild(btn);
+      });
+      
+      // Speed slider
+      const slider = document.getElementById('speed-slider');
+      slider.addEventListener('input', () => {
+        timeMultiplier = parseFloat(slider.value) / 10;
+        document.getElementById('speed-value').textContent = timeMultiplier.toFixed(1) + '×';
+      });
+      
+      // Initial value
+      slider.value = timeMultiplier * 10;
+      document.getElementById('speed-value').textContent = timeMultiplier.toFixed(1) + '×';
+    }
+    
+    function setupLabels() {
+      labelContainer = document.createElement('div');
+      labelContainer.id = 'labels';
+      labelContainer.style.position = 'absolute';
+      labelContainer.style.top = '0';
+      labelContainer.style.left = '0';
+      labelContainer.style.width = '100%';
+      labelContainer.style.height = '100%';
+      labelContainer.style.pointerEvents = 'none';
+      labelContainer.style.zIndex = '30';
+      document.body.appendChild(labelContainer);
+    }
+    
+    function updateLabels() {
+      if (!labelContainer || !showLabels) {
+        if (labelContainer) labelContainer.innerHTML = '';
+        return;
+      }
+      
+      labelContainer.innerHTML = '';
+      
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      
+      const allLabelBodies = [...celestialBodies, ...probes];
+      allLabelBodies.forEach(body => {
+        if (!body.visible || !body.parent) return;
+        
+        const isMoon = body.userData.isMoon;
+        const isProbe = body.userData.isProbe;
+        if (isMoon && cameraDistance > 75) return;
+        
+        const pos = new THREE.Vector3();
+        body.getWorldPosition(pos);
+        
+        pos.project(camera);
+        
+        const x = (pos.x * 0.5 + 0.5) * width;
+        const y = (-pos.y * 0.5 + 0.5) * height;
+        
+        if (pos.z > 1 || pos.z < -0.2) return;
+        
+        const label = document.createElement('div');
+        label.className = 'celestial-label px-2.5 py-px rounded-md bg-black/60 text-white/90';
+        label.style.position = 'absolute';
+        label.style.left = `${x + 12}px`;
+        label.style.top = `${y - 7}px`;
+        label.style.transform = 'translateY(-50%)';
+        label.style.fontSize = (isMoon || isProbe) ? '9.5px' : '11.5px';
+        label.style.opacity = (isMoon || isProbe) ? '0.65' : '0.95';
+        
+        let name = body.userData.name || (body.userData.isMoon ? '卫星' : '');
+        if (isProbe) name = '探测器';
+        label.innerHTML = `<span class="font-medium">${name}</span>`;
+        
+        labelContainer.appendChild(label);
+      });
+    }
+
+    function setupControls() {
+      const canvas = document.getElementById('three-canvas');
+      
+      // Mouse orbit
+      canvas.addEventListener('mousedown', (e) => {
+        mouseDown = true;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+      });
+      
+      window.addEventListener('mouseup', () => { mouseDown = false; });
+      
+      window.addEventListener('mousemove', (e) => {
+        if (!mouseDown) return;
+        
+        const deltaX = e.clientX - lastMouseX;
+        const deltaY = e.clientY - lastMouseY;
+        
+        cameraAzimuth += deltaX * 0.0035;
+        cameraPolar = Math.max(0.15, Math.min(2.95, cameraPolar - deltaY * 0.0035));
+        
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        
+        updateCamera();
+      });
+      
+      // Zoom
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const factor = e.deltaY > 0 ? 1.09 : 0.91;
+        cameraDistance = Math.max(8, Math.min(1650, cameraDistance * factor));
+        updateCamera();
+      }, { passive: false });
+      
+      // Click to select
+      canvas.addEventListener('click', (e) => {
+        if (Math.abs(e.clientX - lastMouseX) > 6 || Math.abs(e.clientY - lastMouseY) > 6) return;
+        
+        mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+        mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        
+        raycaster.setFromCamera(mouse, camera);
+        
+        const intersects = raycaster.intersectObjects([...celestialBodies, ...probes], true);
+        
+        if (intersects.length > 0) {
+          let target = intersects[0].object;
+          // climb up to find actual object
+          while (target && !target.userData && target.parent) {
+            target = target.parent;
+          }
+          if (target && (target.userData.id || target.userData.isProbe)) {
+            selectBody(target);
+          }
+        }
+      });
+      
+      // Double click resets view
+      canvas.addEventListener('dblclick', () => {
+        resetView();
+      });
+      
+      // Keyboard
+      window.addEventListener('keydown', (e) => {
+        if (e.key === ' ' || e.key === 'k') {
+          e.preventDefault();
+          togglePause();
+        }
+        if (e.key.toLowerCase() === 'r') {
+          resetView();
+        }
+        if (e.key.toLowerCase() === 't') {
+          toggleTrails();
+        }
+        if (e.key.toLowerCase() === 'o') {
+          toggleOrbits();
+        }
+        if (e.key.toLowerCase() === 'l') {
+          toggleLabels();
+        }
+        if (e.key === 'Escape') {
+          deselectBody();
+        }
+        if (e.key === '+' || e.key === '=') {
+          timeMultiplier = Math.min(500, timeMultiplier * 1.4);
+          updateSpeedUI();
+        }
+        if (e.key === '-') {
+          timeMultiplier = Math.max(0.05, timeMultiplier / 1.4);
+          updateSpeedUI();
+        }
+        if (e.key.toLowerCase() === 'u') {
+          toggleDeepSpace();
+        }
+      });
+    }
+    
+    function updateSpeedUI() {
+      const slider = document.getElementById('speed-slider');
+      slider.value = Math.min(200, timeMultiplier * 10);
+      document.getElementById('speed-value').textContent = timeMultiplier.toFixed(1) + '×';
+    }
+    
+    function updateCamera() {
+      const x = cameraTarget.x + cameraDistance * Math.sin(cameraPolar) * Math.cos(cameraAzimuth);
+      const y = cameraTarget.y + cameraDistance * Math.cos(cameraPolar) * 0.88;
+      const z = cameraTarget.z + cameraDistance * Math.sin(cameraPolar) * Math.sin(cameraAzimuth);
+      
+      camera.position.set(x, y, z);
+      camera.lookAt(cameraTarget.x * 0.6, cameraTarget.y * 0.3, cameraTarget.z * 0.6);
+    }
+
+    // ==================== SELECTION ====================
+    function selectBody(body) {
+      selectedBody = body;
+      
+      // highlight effect
+      celestialBodies.forEach(b => {
+        if (b.material) {
+          if (b === body || (body.children && body.children.includes(b))) {
+            if (b.material.emissive) b.material.emissive.setHex(0x222222);
+          } else {
+            if (b.material.emissive) b.material.emissive.setHex(0x000000);
+          }
+        }
+      });
+      
+      // Populate info panel
+      const panel = document.getElementById('info-panel');
+      const header = document.getElementById('info-header');
+      const content = document.getElementById('info-content');
+      
+      panel.classList.remove('hidden');
+      panel.classList.add('flex', 'flex-col');
+      
+      const ud = body.userData;
+      header.innerHTML = `
+        <div class="w-7 h-7 rounded-full" style="background: #${ud.color ? new THREE.Color(ud.color).getHexString() : 'fff2a1'}"></div>
+        <div>
+          <div class="font-semibold text-xl tracking-tighter">${ud.name}</div>
+          <div class="text-xs text-white/50 -mt-0.5">${ud.type === 'star' ? '恒星' : ud.type === 'dwarf' ? '矮行星' : '行星'}</div>
+        </div>
+      `;
+      
+      let html = `<p class="text-sm leading-relaxed text-white/80">${ud.info}</p>`;
+      
+      if (ud.facts) {
+        html += `<div class="pt-2"><div class="text-xs text-white/50 mb-1.5">关键数据</div>`;
+        ud.facts.forEach(f => {
+          html += `<div class="text-xs py-px px-1 text-white/70">• ${f}</div>`;
+        });
+        html += `</div>`;
+      }
+      
+      content.innerHTML = html;
+      
+      // Zoom to nice distance
+      if (ud.distance === 0) {
+        cameraDistance = 38;
+      } else {
+        cameraDistance = Math.max(ud.distance * 1.75 + ud.radius * 5, 18);
+      }
+    }
+    
+    function deselectBody() {
+      selectedBody = null;
+      document.getElementById('info-panel').classList.add('hidden');
+      document.getElementById('info-panel').classList.remove('flex');
+      
+      celestialBodies.forEach(b => {
+        if (b.material && b.material.emissive) {
+          b.material.emissive.setHex(0x000000);
+        }
+      });
+    }
+    
+    function updateInfoPanel() {
+      if (!selectedBody) return;
+      
+      const ud = selectedBody.userData;
+      const distEl = document.getElementById('info-distance');
+      const speedEl = document.getElementById('info-speed');
+      
+      const pos = new THREE.Vector3();
+      selectedBody.getWorldPosition(pos);
+      const dist = pos.length();
+      
+      distEl.textContent = dist.toFixed(1) + ' AU';
+      
+      const orbitalSpeed = ud.orbitalPeriod > 0 ? (2 * Math.PI * ud.distance / ud.orbitalPeriod).toFixed(2) : '—';
+      speedEl.textContent = orbitalSpeed + ' AU/y';
+    }
+
+    // ==================== ANIMATION & PHYSICS ====================
+    function animate() {
+      requestAnimationFrame(animate);
+      
+      const delta = Math.min(clock.getDelta(), 0.1);
+      
+      if (!isPaused) {
+        simTime += delta * timeMultiplier * 12;
+      }
+      
+      // Update all bodies
+      updateCelestialBodies(delta);
+      updateAsteroids(delta);
+      updateComets(delta);
+      updateProbes(delta);
+      updateTrails();
+      updateCameraTarget();
+      updateCamera();
+      
+      // Gentle starfield rotation for depth
+      if (stars) {
+        stars.rotation.y = simTime * 0.000008;
+      }
+      if (galaxyPoints) {
+        galaxyPoints.rotation.y = simTime * 0.000003;
+      }
+      
+      // Dynamic nebula movement
+      if (nebulaGroup) {
+        nebulaGroup.children.forEach((n, idx) => {
+          n.rotation.y = simTime * 0.00001 * (idx % 3 + 1);
+          n.rotation.x = simTime * 0.000004 * (idx + 1);
+        });
+      }
+      
+      updateLabels();
+      updateInfoPanel();
+      updateTimeDisplay();
+      
+      renderer.render(scene, camera);
+    }
+    
+    function updateCelestialBodies(delta) {
+      celestialBodies.forEach(body => {
+        const ud = body.userData;
+        if (!ud) return;
+        
+        if (ud.isMoon) {
+          // Moon orbiting its parent
+          const parent = ud.parent;
+          if (parent) {
+            ud.angle += delta * timeMultiplier * ud.speed * 3.5;
+            
+            const pPos = new THREE.Vector3();
+            parent.getWorldPosition(pPos);
+            
+            body.position.x = pPos.x + Math.cos(ud.angle) * ud.distance;
+            body.position.z = pPos.z + Math.sin(ud.angle) * ud.distance * 0.9;
+            body.position.y = pPos.y + Math.sin(ud.angle * 1.4) * 1.1;
+            
+            body.rotation.y += delta * 1.8;
+          }
+          return;
+        }
+        
+        if (ud.distance > 0) {
+          // Orbital motion
+          const angle = (simTime / ud.orbitalPeriod) * Math.PI * 2;
+          const ecc = (ud.id === 'pluto' || ud.id === 'mercury') ? 0.1 : 0.02;
+          const r = ud.distance * (1 - ecc * ecc) / (1 + ecc * Math.cos(angle));
+          
+          body.position.x = Math.cos(angle) * r;
+          body.position.z = Math.sin(angle) * r * 0.985;
+          body.position.y = Math.sin(angle * 1.6) * 0.55;
+          
+          // Axial rotation
+          if (ud.rotationSpeed) {
+            body.rotation.y = simTime * ud.rotationSpeed * (ud.id === 'venus' ? -1 : 1);
+          }
+          
+          // Special tilt for Uranus
+          if (ud.id === 'uranus') {
+            body.rotation.z = 1.6;
+          }
+        } else if (ud.id === 'sun') {
+          // Sun gentle rotation
+          body.rotation.y = simTime * ud.rotationSpeed;
+        }
+        
+        // Store current world position for trails
+        if (!body.userData._lastWorldPos) body.userData._lastWorldPos = new THREE.Vector3();
+        body.getWorldPosition(body.userData._lastWorldPos);
+      });
+    }
+    
+    function updateAsteroids(delta) {
+      asteroidBelts.forEach(rock => {
+        const ud = rock.userData;
+        ud.angle += delta * timeMultiplier * ud.speed;
+        
+        rock.position.x = Math.cos(ud.angle) * ud.dist;
+        rock.position.z = Math.sin(ud.angle) * ud.dist * 0.96;
+        rock.position.y = Math.sin(ud.angle * 1.5) * ud.tilt + Math.sin(simTime * 0.001) * 0.3;
+        
+        rock.rotation.y += delta * ud.rotSpeed * timeMultiplier * 0.9;
+        rock.rotation.x = ud.tilt * 1.2;
+      });
+    }
+    
+    function updateComets(delta) {
+      comets.forEach((comet) => {
+        const ud = comet.userData;
+        ud.angle += delta * timeMultiplier * ud.speed;
+        
+        const r = ud.a * (1 - ud.ecc * ud.ecc) / (1 + ud.ecc * Math.cos(ud.angle));
+        
+        const x = Math.cos(ud.angle) * r;
+        const z = Math.sin(ud.angle) * r * 0.55;
+        const y = Math.sin(ud.angle * 0.8) * 26;
+        
+        comet.position.set(x, y, z);
+        
+        // Update tail
+        const tail = ud.tail;
+        const tailPosAttr = tail.geometry.attributes.position;
+        const positions = ud.tailPositions;
+        
+        // Simple trail behind current motion direction
+        const dirX = -Math.cos(ud.angle) * 3.8;
+        const dirZ = -Math.sin(ud.angle) * 3.8;
+        const dirY = -Math.sin(ud.angle * 0.8) * 0.7;
+        
+        for (let i = 0; i < positions.length; i += 3) {
+          const t = i / positions.length;
+          positions[i] = dirX * t * (2.8 + Math.random() * 1.4);
+          positions[i + 1] = dirY * t * 1.5 + Math.sin(i + simTime) * 0.7;
+          positions[i + 2] = dirZ * t * (2.8 + Math.random() * 1.4);
+        }
+        
+        tailPosAttr.needsUpdate = true;
+        
+        // Rotate nucleus a little
+        ud.nucleus.rotation.y = ud.angle * 1.8;
+      });
+    }
+    
+    function updateProbes(delta) {
+      for (let i = probes.length - 1; i >= 0; i--) {
+        const probe = probes[i];
+        const ud = probe.userData;
+        if (!ud) continue;
+        
+        ud.angle += delta * timeMultiplier * ud.speed;
+        ud.life -= delta * timeMultiplier * 1.5;
+        
+        const r = ud.distance;
+        probe.position.x = Math.cos(ud.angle) * r;
+        probe.position.z = Math.sin(ud.angle) * r * 0.96;
+        probe.position.y = Math.sin(ud.angle * 1.4) * 1.8;
+        
+        probe.rotation.y = ud.angle * 1.5 + ud.rot;
+        
+        // Fade out near end of life
+        if (ud.life < 280) {
+          const fade = Math.max(0.15, ud.life / 280);
+          probe.children.forEach(c => {
+            if (c.material) {
+              if (c.material.opacity !== undefined) c.material.opacity *= fade;
+              if (c.material.transparent) c.material.transparent = true;
+            }
+          });
+        }
+        
+        if (ud.life <= 0) {
+          scene.remove(probe);
+          probes.splice(i, 1);
+          
+          // If it was selected, deselect
+          if (selectedBody === probe) deselectBody();
+        }
+      }
+    }
+    
+    function updateTrails() {
+      celestialBodies.forEach(body => {
+        const td = trailData.get(body);
+        if (!td || !body.userData || !body.userData._lastWorldPos) return;
+        
+        const pos = body.userData._lastWorldPos.clone();
+        
+        if (!isPaused) {
+          td.points.push(pos);
+          if (td.points.length > MAX_TRAIL_LENGTH) {
+            td.points.shift();
+          }
+        }
+        
+        const line = td.line;
+        
+        if (showTrails && td.points.length > 2) {
+          const positions = [];
+          td.points.forEach(p => {
+            positions.push(p.x, p.y, p.z);
+          });
+          
+          line.geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+          line.geometry.attributes.position.needsUpdate = true;
+          line.visible = true;
+        } else {
+          line.visible = false;
+        }
+      });
+    }
+    
+    function updateCameraTarget() {
+      if (selectedBody) {
+        const targetPos = new THREE.Vector3();
+        selectedBody.getWorldPosition(targetPos);
+        
+        // Smooth follow
+        cameraTarget.lerp(targetPos, 0.085);
+      } else {
+        // Default to center of solar system with gentle drift
+        cameraTarget.lerp(new THREE.Vector3(0, 0, 0), 0.04);
+      }
+    }
+    
+    function updateTimeDisplay() {
+      const years = simTime / 365.25;
+      document.getElementById('sim-time').textContent = years.toFixed(2);
+    }
+
+    // ==================== CONTROL FUNCTIONS ====================
+    function togglePause() {
+      isPaused = !isPaused;
+      const icon = document.getElementById('play-icon');
+      const btn = document.getElementById('play-btn');
+      
+      if (isPaused) {
+        icon.classList.remove('fa-play');
+        icon.classList.add('fa-pause');
+        btn.classList.add('!bg-white/90');
+      } else {
+        icon.classList.remove('fa-pause');
+        icon.classList.add('fa-play');
+        btn.classList.remove('!bg-white/90');
+      }
+    }
+    
+    function resetTime() {
+      simTime = 0;
+      // Clear trails
+      trailData.forEach(td => {
+        td.points = [];
+        td.line.visible = false;
+      });
+      // Clear probes
+      probes.forEach(p => scene.remove(p));
+      probes = [];
+    }
+    
+    function setSpeedPreset(val) {
+      timeMultiplier = val;
+      updateSpeedUI();
+    }
+    
+    function toggleOrbits() {
+      showOrbits = !showOrbits;
+      orbitLines.forEach(line => line.visible = showOrbits);
+      
+      const btn = document.getElementById('toggle-orbits');
+      btn.classList.toggle('!bg-white/10', showOrbits);
+    }
+    
+    function toggleTrails() {
+      showTrails = !showTrails;
+      
+      const btn = document.getElementById('toggle-trails');
+      btn.classList.toggle('!bg-white/10', showTrails);
+      
+      if (!showTrails) {
+        trailData.forEach(td => td.line.visible = false);
+      }
+    }
+    
+    function toggleLabels() {
+      showLabels = !showLabels;
+      const btn = document.getElementById('toggle-labels');
+      
+      if (!showLabels) {
+        if (labelContainer) labelContainer.innerHTML = '';
+      }
+      btn.classList.toggle('!bg-indigo-500/30', showLabels);
+    }
+    
+    function updateSpeedSliderFromValue() {
+      const slider = document.getElementById('speed-slider');
+      if (slider) slider.value = Math.min(200, timeMultiplier * 10);
+    }
+    
+    function resetView() {
+      deselectBody();
+      cameraDistance = 95;
+      cameraPolar = 0.82;
+      cameraAzimuth = 1.9;
+      cameraTarget.set(0, 0, 0);
+      updateCamera();
+    }
+    
+    function randomView() {
+      cameraAzimuth = Math.random() * Math.PI * 2;
+      cameraPolar = 0.3 + Math.random() * 2.2;
+      cameraDistance = 35 + Math.random() * 160;
+      
+      if (Math.random() > 0.6) {
+        // focus near a random planet
+        const randomPlanet = celestialBodies[Math.floor(Math.random() * celestialBodies.length)];
+        if (randomPlanet && randomPlanet.userData.distance !== undefined) {
+          const p = new THREE.Vector3();
+          randomPlanet.getWorldPosition(p);
+          cameraTarget.copy(p);
+        }
+      } else {
+        cameraTarget.set(
+          (Math.random() - 0.5) * 22,
+          (Math.random() - 0.5) * 12,
+          (Math.random() - 0.5) * 22
+        );
+      }
+      updateCamera();
+    }
+    
+    function toggleDeepSpace() {
+      isDeepSpace = !isDeepSpace;
+      const btnText = document.getElementById('deepspace-btn');
+      
+      if (isDeepSpace) {
+        // Fly out dramatically
+        cameraDistance = 780;
+        cameraPolar = 0.55;
+        cameraAzimuth = 2.7;
+        cameraTarget.set(-260, 45, -320);
+        
+        // Enhance distant elements
+        if (stars) stars.material.opacity = 0.75;
+        if (deepStars) deepStars.material.opacity = 0.75;
+        if (galaxyPoints) galaxyPoints.material.opacity = 0.65;
+        
+        btnText.innerHTML = '返回太阳系';
+        
+        // Show all trails and labels for the journey
+        showTrails = true;
+        showLabels = true;
+        document.getElementById('toggle-trails').classList.add('!bg-white/10');
+      } else {
+        cameraDistance = 140;
+        cameraPolar = 0.85;
+        cameraAzimuth = 0.5;
+        cameraTarget.set(0, 0, 0);
+        
+        if (stars) stars.material.opacity = 0.95;
+        if (deepStars) deepStars.material.opacity = 0.35;
+        if (galaxyPoints) galaxyPoints.material.opacity = 0.22;
+        
+        btnText.innerHTML = '探索深空';
+      }
+      
+      updateCamera();
+    }
+    
+    function updateSpeedUI() {
+      const slider = document.getElementById('speed-slider');
+      slider.value = Math.min(200, timeMultiplier * 10);
+      document.getElementById('speed-value').textContent = timeMultiplier.toFixed(1) + '×';
+    }
+    
+    function showHelp() {
+      const msg = `
+操作指南：
+
+• 鼠标拖动 — 旋转视角
+• 滚轮 — 缩放
+• 点击天体 — 聚焦并显示资料
+• 双击 — 重置视角
+
+快捷键：
+空格 / K — 暂停/继续
+R — 重置视角
+T — 切换轨迹
+O — 切换轨道
+L — 切换标签
+U — 切换深空模式
++/- — 调整时间速度
+Esc — 取消选中
+
+时间流速最高可达数百倍，适合快速观察整个太阳系的公转。
+      `;
+      alert(msg.trim());
+    }
+
+    // ==================== SPAWN CUSTOM PROBE ====================
+    let probes = [];
+    
+    function spawnProbe() {
+      const probeGroup = new THREE.Group();
+      
+      // Probe body
+      const body = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.7, 0),
+        new THREE.MeshPhongMaterial({ 
+          color: 0x66ffcc, 
+          emissive: 0x113322, 
+          shininess: 60 
+        })
+      );
+      probeGroup.add(body);
+      
+      // Small antenna glow
+      const glow = new THREE.Mesh(
+        new THREE.SphereGeometry(0.3, 8, 8),
+        new THREE.MeshBasicMaterial({ 
+          color: 0x88ffdd, 
+          transparent: true, 
+          opacity: 0.7,
+          blending: THREE.AdditiveBlending 
+        })
+      );
+      glow.position.set(0, 0.9, 0);
+      probeGroup.add(glow);
+      
+      // Pick a random starting distance between Mars and Uranus
+      const startDist = 28 + Math.random() * 42;
+      const startAngle = Math.random() * Math.PI * 2;
+      
+      probeGroup.position.x = Math.cos(startAngle) * startDist;
+      probeGroup.position.z = Math.sin(startAngle) * startDist * 0.97;
+      probeGroup.position.y = (Math.random() - 0.5) * 4;
+      
+      probeGroup.userData = {
+        isProbe: true,
+        angle: startAngle,
+        distance: startDist,
+        speed: 0.0024 + Math.random() * 0.0016,
+        rot: Math.random() * 3,
+        life: 2400 + Math.random() * 900   // auto remove after some time
+      };
+      
+      scene.add(probeGroup);
+      probes.push(probeGroup);
+      
+      // Auto select it for fun
+      setTimeout(() => {
+        if (probeGroup.parent) selectBody(probeGroup);
+      }, 180);
+      
+      // Small visual feedback
+      const note = document.createElement('div');
+      note.style.cssText = 'position:absolute;bottom:70px;left:50%;transform:translateX(-50%);background:rgba(16,185,129,.2);color:#86efac;padding:1px 10px;border-radius:9999px;font-size:10px;border:1px solid rgba(52,211,153,.3)';
+      note.textContent = '探测器已发射';
+      document.body.appendChild(note);
+      setTimeout(() => note.remove(), 1400);
+    }
+    
+    // Extend animate to update probes (will be called from existing animate loop)
+
+    // ==================== BOOT ====================
+    window.onload = function() {
+      init();
+      
+      // Bonus: make sure slider syncs
+      setTimeout(() => {
+        const slider = document.getElementById('speed-slider');
+        if (slider) {
+          slider.onchange = () => {
+            // already handled in setup
+          };
+        }
+      }, 100);
+      
+      // Subtle tip in console
+      console.log('%c[精美宇宙模拟器] 已就绪。祝你在浩瀚星空中旅途愉快！', 'color:#6478ff44; font-size:9px');
+    };
+    
+    // Expose a few useful functions for advanced users / debugging
+    window.SOLAR_SIM = {
+      setTimeSpeed: (v) => { timeMultiplier = v; document.getElementById('speed-value').textContent = v.toFixed(1) + '×'; },
+      pause: () => { isPaused = true; },
+      play: () => { isPaused = false; },
+      goToDeepSpace: () => { isDeepSpace = false; toggleDeepSpace(); }
+    };
+  </script>
+</body>
+</html>
