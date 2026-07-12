@@ -17,6 +17,16 @@ if not exist "%~dp0three.min.js" (
     )
 )
 
+if not exist "%~dp0sky_milkyway.jpg" (
+    echo  [提示] 正在下载 ESO 360度银河全景图...
+    curl -L "https://cdn.eso.org/images/publicationjpg/eso0932a.jpg" -o "%~dp0sky_milkyway.jpg"
+)
+
+if not exist "%~dp0sun_surface.jpg" (
+    echo  [提示] 正在下载太阳表面高清纹理...
+    curl -L "https://cdn.jsdelivr.net/gh/rajpatel5/Solar-System@master/8k_sun.jpg" -o "%~dp0sun_surface.jpg"
+)
+
 where python >nul 2>&1
 if %errorlevel%==0 goto :server
 

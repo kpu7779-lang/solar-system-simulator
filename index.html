@@ -60,12 +60,57 @@
     }
     
     .celestial-label {
-      font-size: 12px;
+      font-size: 9.5px;
       font-weight: 500;
-      text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+      letter-spacing: 0.02em;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(14, 20, 38, 0.32);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      color: rgba(255, 255, 255, 0.86);
+      box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12);
       pointer-events: none;
-      transition: opacity 0.2s;
+      transition: opacity 0.25s ease;
       white-space: nowrap;
+      line-height: 1.35;
+    }
+    
+    .celestial-label.label-minor {
+      font-size: 8px;
+      padding: 1px 5px;
+      opacity: 0.78;
+    }
+    
+    .celestial-label.label-selected {
+      border-color: rgba(140, 160, 255, 0.45);
+      background: rgba(30, 40, 70, 0.42);
+      color: rgba(255, 255, 255, 0.95);
+    }
+    
+    .label-lines-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      overflow: visible;
+    }
+    
+    .label-lines-svg line {
+      stroke: rgba(190, 200, 230, 0.28);
+      stroke-width: 1;
+      stroke-linecap: round;
+    }
+    
+    .label-lines-svg line.label-line-selected {
+      stroke: rgba(150, 175, 255, 0.55);
+      stroke-width: 1.2;
+    }
+    
+    .label-lines-svg line.label-line-minor {
+      stroke: rgba(190, 200, 230, 0.18);
     }
     
     #three-canvas {
@@ -177,8 +222,8 @@
       </div>
     </div>
     
-    <!-- Astrophotography sky backdrop -->
-    <div id="bg-stars" class="absolute inset-0 pointer-events-none opacity-95"></div>
+    <!-- ESO 360° Milky Way panorama (Serge Brunier / ESO GigaGalaxy Zoom) -->
+    <div id="bg-stars" class="absolute inset-0 pointer-events-none" style="background-image: url('sky_milkyway.jpg');"></div>
     
     <!-- Top Header -->
     <div class="absolute top-0 left-0 right-0 z-50 px-6 py-4 flex items-center justify-between">
@@ -335,7 +380,7 @@
     <div class="absolute bottom-6 right-6 z-40 glass rounded-2xl px-4 py-2 text-[10px] border border-white/10 flex items-center gap-x-3 text-white/60">
       <div class="flex items-center gap-1.5">
         <i class="fa-solid fa-globe"></i>
-        <span>NASA 3D 纹理 • 牛顿轨道</span>
+        <span>ESO 银河全景 • 牛顿轨道</span>
       </div>
       <div class="w-px h-3 bg-white/20"></div>
       <div onclick="showHelp()" class="flex items-center gap-x-1 cursor-pointer hover:text-white/90 transition">
@@ -372,9 +417,11 @@
     let galaxyPoints;
     let skyTexture;
     
-    const SKY_HD_URLS = [
-      'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r134/examples/textures/2294472375_24a3b8ef46_o.jpg',
-      'https://cdn.jsdelivr.net/gh/homer-jay/solar-system-textures@master/stars_milky_way.jpg'
+    // ESO GigaGalaxy Zoom — Serge Brunier 360° 全天银河全景（6000×3000 等距圆柱）
+    const SKY_PHOTO_URLS = [
+      'sky_milkyway.jpg',
+      'https://cdn.eso.org/images/publicationjpg/eso0932a.jpg',
+      'https://cdn.eso.org/images/screen/eso0932a.jpg'
     ];
     
     let simTime = 0;
@@ -397,10 +444,27 @@
     
     let raycaster, mouse;
     let labelContainer;
+    let labelLinesSvg;
+    
+    const INITIAL_ORBIT_ANGLES = {
+      mercury: 0.5, venus: 2.4, earth: 4.6, mars: 1.3,
+      jupiter: 3.9, saturn: 5.6, uranus: 0.8, neptune: 3.0, pluto: 4.2
+    };
+    
+    const PLANET_LABEL_OFFSET = {
+      sun: -1.1, mercury: 0.7, venus: 2.0, earth: -2.2, mars: 1.1,
+      jupiter: -1.4, saturn: 2.6, uranus: -0.5, neptune: 1.7, pluto: -1.9
+    };
     let textureCache = {};
     let textureLoader;
     
     const MAX_TRAIL_LENGTH = 140;
+    const LABEL_ZOOM_ALL = 95;
+    const LABEL_ZOOM_MINOR = 58;
+    const LABEL_ZOOM_MOON = 48;
+    const MAJOR_BODY_IDS = new Set([
+      'sun', 'mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'
+    ]);
     
     // NASA / Solar System Scope 风格纹理（CDN）
     const TEXTURE_CDN = {
@@ -409,7 +473,7 @@
     };
     
     const TEXTURE_MANIFEST = {
-      sun: `${TEXTURE_CDN.solar}/8k_sun.jpg`,
+      sun: 'sun_surface.jpg',
       mercury: `${TEXTURE_CDN.solar}/2k_mercury.jpg`,
       venus: `${TEXTURE_CDN.solar}/2k_venus.jpg`,
       earth: `${TEXTURE_CDN.threejs}/earth_atmos_2048.jpg`,
@@ -445,7 +509,7 @@
         name: '水星',
         type: 'planet',
         radius: 0.9,
-        distance: 9.5,
+        distance: 12.5,
         orbitalPeriod: 88,
         rotationSpeed: 0.012,
         color: 0x8c8c8c,
@@ -457,7 +521,7 @@
         name: '金星',
         type: 'planet',
         radius: 1.35,
-        distance: 13.8,
+        distance: 18,
         orbitalPeriod: 225,
         rotationSpeed: 0.003,
         color: 0xe8c48f,
@@ -469,7 +533,7 @@
         name: '地球',
         type: 'planet',
         radius: 1.45,
-        distance: 18.5,
+        distance: 24.5,
         orbitalPeriod: 365.25,
         rotationSpeed: 0.08,
         color: 0x3a7bd5,
@@ -481,7 +545,7 @@
         name: '火星',
         type: 'planet',
         radius: 1.1,
-        distance: 25,
+        distance: 32,
         orbitalPeriod: 687,
         rotationSpeed: 0.075,
         color: 0xc75b39,
@@ -641,19 +705,106 @@
     }
     
     function createProceduralSunTexture() {
+      const w = 2048;
+      const h = 1024;
       const canvas = document.createElement('canvas');
-      canvas.width = 512;
-      canvas.height = 256;
+      canvas.width = w;
+      canvas.height = h;
       const ctx = canvas.getContext('2d');
-      const grad = ctx.createRadialGradient(256, 128, 10, 256, 128, 300);
-      grad.addColorStop(0, '#fff8d0');
-      grad.addColorStop(0.35, '#ffdd44');
-      grad.addColorStop(0.7, '#ff9922');
-      grad.addColorStop(1, '#cc4400');
+      
+      const grad = ctx.createRadialGradient(w / 2, h / 2, 8, w / 2, h / 2, w * 0.48);
+      grad.addColorStop(0, '#fffce8');
+      grad.addColorStop(0.25, '#ffe566');
+      grad.addColorStop(0.55, '#ffaa22');
+      grad.addColorStop(0.82, '#e86a10');
+      grad.addColorStop(1, '#a83808');
       ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 512, 256);
-      addSurfaceNoise(ctx, 512, 256, 14000, 0.22);
+      ctx.fillRect(0, 0, w, h);
+      
+      for (let i = 0; i < 4200; i++) {
+        const x = Math.random() * w;
+        const y = Math.random() * h;
+        const r = 6 + Math.random() * 42;
+        const hot = Math.random() > 0.42;
+        ctx.fillStyle = hot
+          ? `rgba(255,${215 + (Math.random() * 40 | 0)},${90 + (Math.random() * 70 | 0)},${0.07 + Math.random() * 0.14})`
+          : `rgba(255,${130 + (Math.random() * 50 | 0)},${15 + (Math.random() * 35 | 0)},${0.06 + Math.random() * 0.12})`;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      
+      for (let i = 0; i < 14; i++) {
+        ctx.fillStyle = `rgba(150,55,12,${0.12 + Math.random() * 0.22})`;
+        ctx.beginPath();
+        ctx.ellipse(
+          Math.random() * w, Math.random() * h,
+          12 + Math.random() * 55, 8 + Math.random() * 32,
+          Math.random() * Math.PI, 0, Math.PI * 2
+        );
+        ctx.fill();
+      }
+      
+      addSurfaceNoise(ctx, w, h, 28000, 0.12);
+      
+      const limb = ctx.createRadialGradient(w / 2, h / 2, w * 0.18, w / 2, h / 2, w * 0.5);
+      limb.addColorStop(0, 'rgba(0,0,0,0)');
+      limb.addColorStop(1, 'rgba(80,20,0,0.18)');
+      ctx.fillStyle = limb;
+      ctx.fillRect(0, 0, w, h);
+      
       return new THREE.CanvasTexture(canvas);
+    }
+    
+    function upgradeSunSurface() {
+      const sun = celestialBodies.find(b => b.userData && b.userData.id === 'sun');
+      if (!sun || !textureCache.sun) return;
+      sun.traverse(child => {
+        if (child.userData.isSunCore && child.material) {
+          child.material.map = textureCache.sun;
+          child.material.color.setHex(0xffffff);
+          child.material.needsUpdate = true;
+        }
+      });
+    }
+    
+    function createSunCoronaGlow(radius, innerColor, outerColor, strength, falloff) {
+      return new THREE.Mesh(
+        new THREE.SphereGeometry(radius, 56, 56),
+        new THREE.ShaderMaterial({
+          uniforms: {
+            innerColor: { value: new THREE.Color(innerColor) },
+            outerColor: { value: new THREE.Color(outerColor) },
+            strength: { value: strength },
+            falloff: { value: falloff }
+          },
+          vertexShader: `
+            varying vec3 vNormal;
+            void main() {
+              vNormal = normalize(normalMatrix * normal);
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+          `,
+          fragmentShader: `
+            varying vec3 vNormal;
+            uniform vec3 innerColor;
+            uniform vec3 outerColor;
+            uniform float strength;
+            uniform float falloff;
+            void main() {
+              float facing = abs(dot(vNormal, vec3(0.0, 0.0, 1.0)));
+              float rim = pow(1.0 - facing, falloff);
+              float alpha = rim * strength;
+              vec3 col = mix(outerColor, innerColor, smoothstep(0.0, 0.85, rim));
+              gl_FragColor = vec4(col, alpha);
+            }
+          `,
+          side: THREE.BackSide,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        })
+      );
     }
     
     function createProceduralEarthTexture() {
@@ -817,12 +968,7 @@
         }
         
         if (ud.id === 'sun') {
-          body.traverse(child => {
-            if (child.isMesh && child.material && 'map' in child.material && textureCache.sun) {
-              child.material.map = textureCache.sun;
-              child.material.needsUpdate = true;
-            }
-          });
+          upgradeSunSurface();
           return;
         }
         
@@ -859,15 +1005,28 @@
       setTimeout(doUpgrade, 3500);
       
       keys.forEach(key => {
-        textureLoader.load(
-          TEXTURE_MANIFEST[key],
-          (tex) => {
-            textureCache[key] = configureTexture(tex);
+        const urls = key === 'sun'
+          ? ['sun_surface.jpg', `${TEXTURE_CDN.solar}/8k_sun.jpg`]
+          : [TEXTURE_MANIFEST[key]];
+        let urlIdx = 0;
+        
+        const tryLoad = () => {
+          if (urlIdx >= urls.length) {
             if (--pending <= 0) doUpgrade();
-          },
-          undefined,
-          () => { if (--pending <= 0) doUpgrade(); }
-        );
+            return;
+          }
+          textureLoader.load(
+            urls[urlIdx++],
+            (tex) => {
+              textureCache[key] = configureTexture(tex);
+              if (key === 'sun') upgradeSunSurface();
+              if (--pending <= 0) doUpgrade();
+            },
+            undefined,
+            tryLoad
+          );
+        };
+        tryLoad();
       });
     }
     
@@ -984,21 +1143,20 @@
       });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.shadowMap.enabled = false;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.15;
       if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
       
       scene = new THREE.Scene();
-      scene.fog = new THREE.FogExp2(0x020208, 0.00025);
+      scene.fog = new THREE.FogExp2(0x000000, 0.00018);
       
       camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 1, 6000);
       if (!cameraTarget) cameraTarget = new THREE.Vector3(0, 0, 0);
       
-      const ambient = new THREE.AmbientLight(0x1a1a2e, 0.18);
+      const ambient = new THREE.AmbientLight(0x151520, 0.22);
       scene.add(ambient);
       
-      const hemi = new THREE.HemisphereLight(0x334466, 0x0a0a14, 0.12);
+      const hemi = new THREE.HemisphereLight(0x223355, 0x020208, 0.18);
       scene.add(hemi);
       
       raycaster = new THREE.Raycaster();
@@ -1013,243 +1171,64 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
     }
 
-    // ==================== ASTROPHOTOGRAPHY SKY ====================
-    function createProceduralMilkyWayPanorama(w, h) {
-      w = w || 3072;
-      h = h || 1536;
+    // ==================== ESO 360° MILKY WAY SKY ====================
+    function setCSSSkyPhoto(url) {
+      const el = document.getElementById('bg-stars');
+      if (el) el.style.backgroundImage = `url("${url}")`;
+    }
+    
+    function createMinimalDarkSky(w, h) {
+      w = w || 2048;
+      h = h || 1024;
       const canvas = document.createElement('canvas');
       canvas.width = w;
       canvas.height = h;
       const ctx = canvas.getContext('2d');
-      
-      const bg = ctx.createRadialGradient(w * 0.52, h * 0.5, 0, w * 0.5, h * 0.5, w * 0.72);
-      bg.addColorStop(0, '#14102a');
-      bg.addColorStop(0.45, '#08061a');
-      bg.addColorStop(1, '#010108');
-      ctx.fillStyle = bg;
+      ctx.fillStyle = '#010108';
       ctx.fillRect(0, 0, w, h);
-      
-      const bandY = h * 0.46;
-      for (let y = 0; y < h; y++) {
-        const v = y / h;
-        const dist = Math.abs(v - 0.46);
-        const band = Math.exp(-(dist * dist) / 0.014);
-        if (band < 0.02) continue;
-        
-        for (let x = 0; x < w; x += 3) {
-          const u = x / w;
-          const dust = Math.sin(u * 52 + v * 11) * 0.5 + Math.sin(u * 19 - v * 27) * 0.5;
-          const lane = dust > 0.55 ? 0.45 : 1;
-          const r = (165 + dust * 55) * band * lane;
-          const g = (125 + dust * 35) * band * lane;
-          const b = (210 + dust * 45) * band;
-          ctx.fillStyle = `rgba(${r|0},${g|0},${b|0},${band * 0.28})`;
-          ctx.fillRect(x, y, 3, 1);
-        }
-      }
-      
-      const nebulae = [
-        { cx: 0.22, cy: 0.44, r: 0.14, rgb: [130, 70, 200] },
-        { cx: 0.68, cy: 0.41, r: 0.16, rgb: [200, 90, 150] },
-        { cx: 0.48, cy: 0.5, r: 0.2, rgb: [70, 110, 220] },
-        { cx: 0.85, cy: 0.48, r: 0.1, rgb: [90, 140, 255] },
-        { cx: 0.12, cy: 0.52, r: 0.11, rgb: [180, 100, 120] }
-      ];
-      nebulae.forEach(n => {
-        const g = ctx.createRadialGradient(n.cx * w, n.cy * h, 0, n.cx * w, n.cy * h, n.r * w);
-        g.addColorStop(0, `rgba(${n.rgb[0]},${n.rgb[1]},${n.rgb[2]},0.22)`);
-        g.addColorStop(0.45, `rgba(${n.rgb[0]},${n.rgb[1]},${n.rgb[2]},0.07)`);
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, w, h);
-      });
-      
-      function paintStars(count, maxR, baseAlpha) {
-        for (let i = 0; i < count; i++) {
-          const x = Math.random() * w;
-          const y = Math.random() * h;
-          const bandW = Math.exp(-Math.pow((y / h - 0.46) / 0.22, 2));
-          if (Math.random() > 0.25 + bandW * 0.55) continue;
-          
-          const lum = Math.pow(Math.random(), 2.2);
-          const t = Math.random();
-          let cr = 255, cg = 248, cb = 255;
-          if (t > 0.93) { cr = 160; cg = 190; cb = 255; }
-          else if (t > 0.88) { cr = 255; cg = 210; cb = 160; }
-          else if (t > 0.97) { cr = 255; cg = 150; cb = 130; }
-          
-          const r = lum * maxR + 0.25;
-          const a = baseAlpha * (0.25 + lum * 0.75);
-          ctx.fillStyle = `rgba(${cr},${cg},${cb},${a})`;
-          ctx.beginPath();
-          ctx.arc(x, y, r, 0, Math.PI * 2);
-          ctx.fill();
-          
-          if (lum > 0.82) {
-            const glow = ctx.createRadialGradient(x, y, 0, x, y, r * 8);
-            glow.addColorStop(0, `rgba(255,255,255,${a * 0.35})`);
-            glow.addColorStop(1, 'rgba(255,255,255,0)');
-            ctx.fillStyle = glow;
-            ctx.fillRect(x - r * 8, y - r * 8, r * 16, r * 16);
-          }
-        }
-      }
-      
-      paintStars(22000, 1.6, 0.85);
-      paintStars(6000, 2.6, 1);
-      paintStars(350, 4.2, 1);
-      
-      const vig = ctx.createRadialGradient(w / 2, h / 2, w * 0.15, w / 2, h / 2, w * 0.78);
-      vig.addColorStop(0, 'rgba(0,0,0,0)');
-      vig.addColorStop(1, 'rgba(0,0,0,0.5)');
-      ctx.fillStyle = vig;
-      ctx.fillRect(0, 0, w, h);
-      
       return canvas;
     }
     
-    function applySkyTexture(tex) {
+    function applyPanoramaSky(tex, cssUrl) {
       if (!tex) return;
+      setCSSSkyPhoto(cssUrl);
       tex.mapping = THREE.EquirectangularReflectionMapping;
       configureTexture(tex);
       skyTexture = tex;
       scene.background = skyTexture;
-      renderer.setClearColor(0x020208, 1);
-      
-      const img = tex.image;
-      if (img && img.toDataURL) {
-        try {
-          const url = img.toDataURL('image/jpeg', 0.88);
-          const el = document.getElementById('bg-stars');
-          if (el) el.style.backgroundImage = `url("${url}")`;
-        } catch (e) { /* canvas tainted after HD load */ }
-      }
-    }
-    
-    function compositeHDPhotoOntoSky(hdImage) {
-      const w = 3072, h = 1536;
-      const canvas = createProceduralMilkyWayPanorama(w, h);
-      const ctx = canvas.getContext('2d');
-      
-      const photoRatio = hdImage.width / hdImage.height;
-      const drawW = w * 1.15;
-      const drawH = drawW / photoRatio;
-      const drawX = (w - drawW) * 0.5;
-      const drawY = h * 0.38 - drawH * 0.55;
-      
-      ctx.globalCompositeOperation = 'screen';
-      ctx.globalAlpha = 0.72;
-      ctx.drawImage(hdImage, drawX, drawY, drawW, drawH);
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
-      
-      const vig = ctx.createLinearGradient(0, 0, 0, h);
-      vig.addColorStop(0, 'rgba(0,0,0,0.45)');
-      vig.addColorStop(0.25, 'rgba(0,0,0,0)');
-      vig.addColorStop(0.75, 'rgba(0,0,0,0)');
-      vig.addColorStop(1, 'rgba(0,0,0,0.55)');
-      ctx.fillStyle = vig;
-      ctx.fillRect(0, 0, w, h);
-      
-      const tex = new THREE.CanvasTexture(canvas);
-      applySkyTexture(tex);
-      
-      try {
-        const el = document.getElementById('bg-stars');
-        if (el) el.style.backgroundImage = `url("${canvas.toDataURL('image/jpeg', 0.9)}")`;
-      } catch (e) { /* ignore */ }
+      if (renderer) renderer.setClearColor(0x000000, 1);
     }
     
     function createCosmicSkybox() {
-      const canvas = createProceduralMilkyWayPanorama(3072, 1536);
-      applySkyTexture(new THREE.CanvasTexture(canvas));
-      loadHDSkyInBackground();
+      setCSSSkyPhoto('sky_milkyway.jpg');
+      loadPanoramaSky();
     }
     
-    function loadHDSkyInBackground() {
-      if (!navigator.onLine) return;
-      
+    function loadPanoramaSky() {
       let urlIdx = 0;
       const loader = new THREE.TextureLoader();
       
       function tryNext() {
-        if (urlIdx >= SKY_HD_URLS.length) return;
-        const url = SKY_HD_URLS[urlIdx++];
+        if (urlIdx >= SKY_PHOTO_URLS.length) {
+          const fallback = new THREE.CanvasTexture(createMinimalDarkSky());
+          applyPanoramaSky(fallback, '');
+          return;
+        }
+        const url = SKY_PHOTO_URLS[urlIdx++];
         loader.load(
           url,
-          (tex) => {
-            if (tex.image) compositeHDPhotoOntoSky(tex.image);
-          },
+          (tex) => applyPanoramaSky(tex, url),
           undefined,
           tryNext
         );
       }
       
-      setTimeout(tryNext, 800);
+      tryNext();
     }
     
     function createStarfieldSparkles() {
-      const starCount = 2800;
-      const positions = [];
-      const colors = [];
-      
-      for (let i = 0; i < starCount; i++) {
-        const radius = 1400 + Math.random() * 2800;
-        const theta = Math.random() * Math.PI * 2;
-        const phi = Math.acos(2 * Math.random() - 1);
-        
-        positions.push(
-          radius * Math.sin(phi) * Math.cos(theta),
-          radius * Math.sin(phi) * Math.sin(theta) * 0.55,
-          radius * Math.cos(phi)
-        );
-        
-        const c = Math.random();
-        if (c > 0.94) colors.push(1, 0.7, 0.75);
-        else if (c > 0.88) colors.push(0.75, 0.88, 1);
-        else colors.push(1, 1, 1);
-      }
-      
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-      
-      stars = new THREE.Points(geometry, new THREE.PointsMaterial({
-        size: 1.4,
-        transparent: true,
-        depthWrite: false,
-        vertexColors: true,
-        blending: THREE.AdditiveBlending,
-        opacity: 0.55
-      }));
-      scene.add(stars);
-      
-      const deepCount = 1200;
-      const deepPos = [];
-      for (let i = 0; i < deepCount; i++) {
-        const r = 3800 + Math.random() * 2400;
-        const t = Math.random() * Math.PI * 2;
-        const p = Math.acos(2 * Math.random() - 1);
-        deepPos.push(
-          r * Math.sin(p) * Math.cos(t),
-          r * Math.sin(p) * Math.sin(t) * 0.4,
-          r * Math.cos(p)
-        );
-      }
-      
-      const deepGeo = new THREE.BufferGeometry();
-      deepGeo.setAttribute('position', new THREE.Float32BufferAttribute(deepPos, 3));
-      
-      deepStars = new THREE.Points(deepGeo, new THREE.PointsMaterial({
-        size: 2,
-        color: 0xaabbee,
-        transparent: true,
-        opacity: 0.22,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending
-      }));
-      scene.add(deepStars);
-      
+      stars = null;
+      deepStars = null;
       nebulaGroup = null;
     }
 
@@ -1289,7 +1268,7 @@
       galaxyPoints = new THREE.Points(geo, new THREE.PointsMaterial({
         size: 2.2,
         transparent: true,
-        opacity: 0.22,
+        opacity: 0.08,
         depthWrite: false,
         vertexColors: true,
         blending: THREE.AdditiveBlending
@@ -1327,26 +1306,25 @@
     function createSun(data) {
       const sunGroup = new THREE.Group();
       const sunTex = textureCache.sun;
+      const r = data.radius;
       
       const core = new THREE.Mesh(
-        new THREE.SphereGeometry(data.radius, 64, 64),
+        new THREE.SphereGeometry(r, 80, 80),
         new THREE.MeshBasicMaterial({
           map: sunTex || null,
           color: sunTex ? 0xffffff : data.color
         })
       );
+      core.userData.isSunCore = true;
       sunGroup.add(core);
       
-      const glowLayers = [
-        { scale: 1.2, color: 0xffcc44, opacity: 0.38 },
-        { scale: 1.55, color: 0xff9922, opacity: 0.14 },
-        { scale: 2.0, color: 0xff6600, opacity: 0.055 },
-        { scale: 2.6, color: 0xff4400, opacity: 0.022 }
+      const innerGlow = [
+        { scale: 1.04, color: 0xffee88, opacity: 0.16 },
+        { scale: 1.09, color: 0xffbb44, opacity: 0.06 }
       ];
-      
-      glowLayers.forEach(layer => {
-        sunGroup.add(new THREE.Mesh(
-          new THREE.SphereGeometry(data.radius * layer.scale, 48, 48),
+      innerGlow.forEach(layer => {
+        const glow = new THREE.Mesh(
+          new THREE.SphereGeometry(r * layer.scale, 48, 48),
           new THREE.MeshBasicMaterial({
             color: layer.color,
             transparent: true,
@@ -1354,10 +1332,16 @@
             blending: THREE.AdditiveBlending,
             depthWrite: false
           })
-        ));
+        );
+        glow.userData.isSunGlow = true;
+        sunGroup.add(glow);
       });
       
-      const sunLight = new THREE.PointLight(0xfff0cc, 3.2, 1800);
+      sunGroup.add(createSunCoronaGlow(r * 1.32, 0xffdd77, 0xff9933, 0.28, 3.4));
+      sunGroup.add(createSunCoronaGlow(r * 2.1, 0xffaa55, 0xff6622, 0.11, 4.8));
+      sunGroup.add(createSunCoronaGlow(r * 3.2, 0xff8844, 0xff3311, 0.045, 6.2));
+      
+      const sunLight = new THREE.PointLight(0xfff0cc, 3.0, 1800);
       sunLight.position.set(0, 0, 0);
       sunGroup.add(sunLight);
       
@@ -1414,7 +1398,6 @@
         shininess: opts.shininess,
         specular: new THREE.Color(opts.specular)
       });
-      
       const mesh = new THREE.Mesh(new THREE.SphereGeometry(data.radius, 64, 64), mat);
       
       if (data.id === 'venus') {
@@ -1442,12 +1425,11 @@
           mesh = createTexturedPlanet(data);
         }
         
-        // Store data
         mesh.userData = { ...data };
         
         // Initial position
         if (data.distance > 0) {
-          const angle = Math.random() * Math.PI * 2;
+          const angle = INITIAL_ORBIT_ANGLES[data.id] ?? (Math.random() * Math.PI * 2);
           mesh.position.x = Math.cos(angle) * data.distance;
           mesh.position.z = Math.sin(angle) * data.distance * 0.98;
           mesh.position.y = Math.sin(angle * 1.7) * 0.6;
@@ -1607,7 +1589,7 @@
         
         const rock = new THREE.Mesh(geo, mat);
         
-        const dist = 32 + Math.random() * 7.5;
+        const dist = 40 + Math.random() * 8;
         const angle = Math.random() * Math.PI * 2;
         
         rock.position.x = Math.cos(angle) * dist;
@@ -1747,50 +1729,168 @@
       labelContainer.style.height = '100%';
       labelContainer.style.pointerEvents = 'none';
       labelContainer.style.zIndex = '30';
+      
+      labelLinesSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      labelLinesSvg.setAttribute('class', 'label-lines-svg');
+      labelContainer.appendChild(labelLinesSvg);
+      
       document.body.appendChild(labelContainer);
+    }
+    
+    function rectsOverlap(a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+    
+    function findFreeLabelPosition(edgeX, edgeY, baseAngle, placed, vw, vh, labelW, labelH) {
+      for (let ring = 0; ring < 12; ring++) {
+        for (let step = 0; step < 18; step++) {
+          const angle = baseAngle + (step / 18) * Math.PI * 2;
+          const dist = 16 + ring * 11;
+          const cx = edgeX + Math.cos(angle) * dist;
+          const cy = edgeY + Math.sin(angle) * dist;
+          const rect = { x: cx - 6, y: cy - labelH / 2, w: labelW, h: labelH };
+          
+          if (rect.x < 10 || rect.y < 10 || rect.x + rect.w > vw - 10 || rect.y + rect.h > vh - 10) continue;
+          if (!placed.some(p => rectsOverlap(rect, p))) {
+            return { lx: cx, ly: cy, rect };
+          }
+        }
+      }
+      const rect = { x: edgeX - 6, y: edgeY - labelH / 2, w: labelW, h: labelH };
+      return { lx: edgeX + 20, ly: edgeY, rect };
+    }
+    
+    function drawLabelLeaderLine(x1, y1, x2, y2, isSelected, isMinor) {
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', x1);
+      line.setAttribute('y1', y1);
+      line.setAttribute('x2', x2);
+      line.setAttribute('y2', y2);
+      if (isSelected) line.setAttribute('class', 'label-line-selected');
+      else if (isMinor) line.setAttribute('class', 'label-line-minor');
+      labelLinesSvg.appendChild(line);
+    }
+    
+    function shouldShowLabel(body) {
+      const ud = body.userData;
+      if (!ud) return false;
+      
+      const isSelected = selectedBody === body
+        || (selectedBody && selectedBody.userData.isMoon && selectedBody.userData.parent === body);
+      if (isSelected) return true;
+      
+      if (ud.isProbe) return cameraDistance <= LABEL_ZOOM_MOON;
+      if (ud.isMoon) return cameraDistance <= LABEL_ZOOM_MOON;
+      if (ud.type === 'dwarf') return cameraDistance <= LABEL_ZOOM_ALL;
+      if (MAJOR_BODY_IDS.has(ud.id)) return true;
+      return cameraDistance <= LABEL_ZOOM_ALL;
+    }
+    
+    function getBodyScreenRadius(body, height) {
+      const ud = body.userData;
+      let worldRadius = ud.radius || (ud.isMoon ? 0.4 : 0.5);
+      const worldPos = new THREE.Vector3();
+      body.getWorldPosition(worldPos);
+      const dist = Math.max(worldPos.distanceTo(camera.position), 0.1);
+      const vFov = camera.fov * Math.PI / 180;
+      return (worldRadius / dist) * (height / 2) / Math.tan(vFov / 2);
     }
     
     function updateLabels() {
       if (!labelContainer || !showLabels) {
-        if (labelContainer) labelContainer.innerHTML = '';
+        if (labelContainer) {
+          labelContainer.querySelectorAll('.celestial-label').forEach(el => el.remove());
+          if (labelLinesSvg) labelLinesSvg.innerHTML = '';
+        }
         return;
       }
       
-      labelContainer.innerHTML = '';
+      labelContainer.querySelectorAll('.celestial-label').forEach(el => el.remove());
+      if (labelLinesSvg) labelLinesSvg.innerHTML = '';
       
       const width = window.innerWidth;
       const height = window.innerHeight;
+      const candidates = [];
       
-      const allLabelBodies = [...celestialBodies, ...probes];
-      allLabelBodies.forEach(body => {
-        if (!body.visible || !body.parent) return;
+      [...celestialBodies, ...probes].forEach(body => {
+        if (!body.visible || !body.parent || !shouldShowLabel(body)) return;
         
-        const isMoon = body.userData.isMoon;
-        const isProbe = body.userData.isProbe;
-        if (isMoon && cameraDistance > 75) return;
+        const ud = body.userData;
+        const isMoon = ud.isMoon;
+        const isProbe = ud.isProbe;
+        const isMinor = isMoon || isProbe || ud.type === 'dwarf';
         
-        const pos = new THREE.Vector3();
-        body.getWorldPosition(pos);
+        const worldPos = new THREE.Vector3();
+        body.getWorldPosition(worldPos);
         
+        const pos = worldPos.clone();
         pos.project(camera);
+        if (pos.z > 1 || pos.z < -0.2) return;
         
         const x = (pos.x * 0.5 + 0.5) * width;
         const y = (-pos.y * 0.5 + 0.5) * height;
+        const screenR = getBodyScreenRadius(body, height);
         
-        if (pos.z > 1 || pos.z < -0.2) return;
+        const orbitAngle = Math.atan2(worldPos.z, worldPos.x);
+        const spread = PLANET_LABEL_OFFSET[ud.id] || 0;
+        const labelAngle = orbitAngle + Math.PI * 0.5 + spread * 0.4;
+        
+        const isInner = ud.distance > 0 && ud.distance < 36;
+        const edgeDist = screenR + 4;
+        const edgeX = x + Math.cos(labelAngle) * edgeDist;
+        const edgeY = y + Math.sin(labelAngle) * edgeDist;
+        
+        const isSelected = selectedBody === body
+          || (selectedBody && selectedBody.userData.isMoon && selectedBody.userData.parent === body);
+        
+        const nameLen = (ud.name || '').length;
+        const labelW = Math.max(36, nameLen * 9 + 14);
+        const labelH = isMinor ? 14 : 16;
+        
+        candidates.push({
+          name: isProbe ? '探测器' : (ud.name || (isMoon ? '卫星' : '')),
+          isMinor,
+          isSelected,
+          x, y, edgeX, edgeY, labelAngle,
+          labelW, labelH,
+          isInner,
+          priority: isSelected ? 0 : (ud.id === 'sun' ? 1 : isInner ? 2 : isMinor ? 5 : 3)
+        });
+      });
+      
+      candidates.sort((a, b) => a.priority - b.priority);
+      
+      const placed = [];
+      
+      candidates.forEach(item => {
+        const pos = findFreeLabelPosition(
+          item.edgeX, item.edgeY, item.labelAngle,
+          placed, width, height, item.labelW, item.labelH
+        );
+        placed.push(pos.rect);
+        
+        const lx = pos.lx;
+        const ly = pos.ly;
+        
+        const dx = lx - item.edgeX;
+        const dy = ly - item.edgeY;
+        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+        const lineEndX = lx - (dx / dist) * 6;
+        const lineEndY = ly - (dy / dist) * (item.labelH * 0.1);
+        
+        drawLabelLeaderLine(item.edgeX, item.edgeY, lineEndX, lineEndY, item.isSelected, item.isMinor);
         
         const label = document.createElement('div');
-        label.className = 'celestial-label px-2.5 py-px rounded-md bg-black/60 text-white/90';
+        let cls = 'celestial-label';
+        if (item.isMinor) cls += ' label-minor';
+        if (item.isSelected) cls += ' label-selected';
+        label.className = cls;
         label.style.position = 'absolute';
-        label.style.left = `${x + 12}px`;
-        label.style.top = `${y - 7}px`;
-        label.style.transform = 'translateY(-50%)';
-        label.style.fontSize = (isMoon || isProbe) ? '9.5px' : '11.5px';
-        label.style.opacity = (isMoon || isProbe) ? '0.65' : '0.95';
-        
-        let name = body.userData.name || (body.userData.isMoon ? '卫星' : '');
-        if (isProbe) name = '探测器';
-        label.innerHTML = `<span class="font-medium">${name}</span>`;
+        label.style.left = `${lx}px`;
+        label.style.top = `${ly}px`;
+        label.style.transform = 'translate(0, -50%)';
+        label.style.opacity = item.isMinor ? '0.72' : '0.88';
+        label.textContent = item.name;
         
         labelContainer.appendChild(label);
       });
@@ -1952,6 +2052,7 @@
       } else {
         cameraDistance = Math.max(ud.distance * 1.75 + ud.radius * 5, 18);
       }
+      
     }
     
     function deselectBody() {
@@ -1998,7 +2099,6 @@
       updateCameraTarget();
       updateCamera();
       
-      // Gentle starfield rotation for depth
       if (stars) {
         stars.rotation.y = simTime * 0.000008;
       }
@@ -2275,7 +2375,10 @@
       const btn = document.getElementById('toggle-labels');
       
       if (!showLabels) {
-        if (labelContainer) labelContainer.innerHTML = '';
+        if (labelContainer) {
+          labelContainer.querySelectorAll('.celestial-label').forEach(el => el.remove());
+          if (labelLinesSvg) labelLinesSvg.innerHTML = '';
+        }
       }
       btn.classList.toggle('!bg-indigo-500/30', showLabels);
     }
@@ -2327,13 +2430,11 @@
         cameraAzimuth = 2.7;
         cameraTarget.set(-260, 45, -320);
         
-        if (stars) stars.material.opacity = 0.88;
-        if (deepStars) deepStars.material.opacity = 0.55;
-        if (galaxyPoints) galaxyPoints.material.opacity = 0.78;
+        if (galaxyPoints) galaxyPoints.material.opacity = 0.55;
         const bgEl = document.getElementById('bg-stars');
         if (bgEl) bgEl.style.opacity = '1';
-        if (renderer) renderer.toneMappingExposure = 1.38;
-        if (scene.fog) scene.fog.density = 0.00012;
+        if (renderer) renderer.toneMappingExposure = 1.25;
+        if (scene.fog) scene.fog.density = 0.0001;
         
         btnText.innerHTML = '返回太阳系';
         
@@ -2347,13 +2448,11 @@
         cameraAzimuth = 0.5;
         cameraTarget.set(0, 0, 0);
         
-        if (stars) stars.material.opacity = 0.55;
-        if (deepStars) deepStars.material.opacity = 0.22;
-        if (galaxyPoints) galaxyPoints.material.opacity = 0.2;
+        if (galaxyPoints) galaxyPoints.material.opacity = 0.15;
         const bgEl = document.getElementById('bg-stars');
-        if (bgEl) bgEl.style.opacity = '0.95';
-        if (renderer) renderer.toneMappingExposure = 1.15;
-        if (scene.fog) scene.fog.density = 0.00025;
+        if (bgEl) bgEl.style.opacity = '1';
+        if (renderer) renderer.toneMappingExposure = 1.1;
+        if (scene.fog) scene.fog.density = 0.00018;
         
         btnText.innerHTML = '探索深空';
       }
